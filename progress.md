@@ -1,0 +1,37 @@
+# Progress Log
+
+## Main-branch contributor history (2026-12-04)
+- User authorized a new default-branch history with their account as the sole commit author. Preserved the complete old history in a verified local bundle and the `zephyrus-history-before-main-cleanup` branch before replacing main's ancestry.
+- This imports the existing source; required license notices remain. Added direct APK, release and complete-source/model download links to README. Application code and existing release artifacts are unchanged by this repository operation.
+
+## Repository restoration (2026-12-04)
+- User explicitly authorized pushing the complete existing project and publishing APK downloads to the recreated origin.
+- Preserved the remote starter commit while restoring local project history. APKs were freshly checked against recorded SHA256 values and passed signature verification; source and runtime archive inventories are being refreshed for publication.
+- This is delivery of the existing experimental candidate. No new runtime tests or fixes are claimed; speech-prefix truncation and remaining device/end-to-end acceptance tests remain open.
+- Delivery completed: both branches and tags are on origin, and `https://github.com/nagasaipradhyumnapoola/zephyrus_clashroyale/releases/tag/v1.0.0-rc.1` is a published, nondraft prerelease with 13 assets. All uploaded asset sizes and GitHub SHA256 digests match local files; both public APK download links return HTTP 200. The source archive records snapshot `db060f6`; subsequent documentation-only publication records do not change APK code.
+
+## Codex continuation — 2026-12-04
+- Latest user steering: prioritize building/signing/publishing the APK prerelease now; defer the remaining end-to-end tests. Keep known failures and incomplete verification visible.
+- User confirmed the immediate milestone: finish the local APK and simulator tests first; live-match test remains deferred.
+- Resumed actual `D:\Zephyrus` working tree, preserved uncommitted handoff changes and the baseline. Antigravity's final packaging commit `8ead398` was reconciled without reset.
+- Added real session-bound transcript/frame JNI validation, pause/lock/permission cancellation, microphone-free typed Practice, explicit resume, offline model lifecycle, output echo guards, native Compose HUD and eight-screen integration tests. Source remains under final verification; no production-readiness claim.
+- Host Rust suite grew from 15 to 31 passing tests with targeted failing regressions; parser fixtures cover 51 supported and 24 safety-negative inputs.
+- One Android debug run passed 26/26 tests, but its screenshots were rejected due unrelated emulator dialogs. Clean isolated AVD created without altering the old AVD. Full lint completed with 0 errors / 30 warnings.
+- A subsequent clean run correctly failed on a screenshot API returning no active root, an over-specific stress status assertion, and generated speech returning truncated transcripts. Window evidence now checks actual focused window; stress uses structured verified status; speech-model investigation is active.
+- Public distribution, physical ARM64 and live-game authorization/accuracy/latency/soak gates remain unverified. Build artifacts and final reports will state these boundaries explicitly.
+
+## Historical Summary (Phases 0–5, Completed Prior to Skill Environment Setup)
+- **Phase 0 (`fd5f2b`)**: Baseline `Clash-Commander` audited (`478,403,200` B APK), `APK_SIZE_REPORT.md`, `ATTRIBUTION.md`, `MODEL_LICENSES.md` created.
+- **Phase 1 (`3776bd0`)**: Migrated package to `com.zephyrus.controller`, adapted supplied `logo.png` into `zephyrus_crest.png` & adaptive icons, removed cloud clients (`Anthropic`, `Gemini`, `Roboflow`), established `UI_DESIGN_SYSTEM.md`.
+- **Phase 2 (`544cc20`)**: Created `rust/zephyrus-core` (`libzephyrus_core.so`), `ZephyrusNative.kt`, `scripts/build_rust.ps1`, `RustJniIntegrationTest.kt`.
+- **Phase 3 (`9998c17`)**: Implemented 9-state `SessionManager` + `SentinelController`, `SettingsRepository`, `ZephyrusAccessibilityService` tap/drag execution.
+- **Phase 4 (`c5da698`)**: Implemented streaming Zipformer `20M int8` + `silero_vad.int8.onnx`, Rust NLU (`aliases`, `knowledge`, `intent`, `response`), `EchoSpeechManager` offline TTS + 3-layer echo gate.
+- **Phase 5 (`5ea8ff4`)**: Exported INT8 `card_classifier.onnx` (`1,629,630` B, `32/32` parity), deleted `card_classifier.ptl`, implemented `c_shim/ort_bridge.c` + Rust `vision`, `elixir`, `spatial`, `delta`, `game_state`.
+
+## Session: 2026-12-04 (Skill Environment + Phases 6–10)
+- **Current Phase:** Phase 7 — Production Compose UI (8 Screens) & Floating HUD
+- **Actions Taken:**
+  - Shallow-cloned and audited all 10 requested upstream skill repositories (licenses, commit SHAs, scripts).
+  - Installed 47 verified upstream skills into `D:\Zephyrus\.agents\skills\`, resolved Windows symlink stubs in `native-android-test-visually`, updated `android*` skill CLI paths, and verified `python .agents/skills/android/scripts/android device list --json`.
+  - Created persistent planning files: `task_plan.md`, `findings.md`, `progress.md`, `DECISIONS.md`, `BUGS.md`.
+  - Resolved `BUG-001` & `BUG-002`: expanded `zephyrus-core` deterministic tests (`15/15` passing in `cargo test`) and resolved all 12 `cargo clippy --all-targets -- -D warnings` diagnostics.

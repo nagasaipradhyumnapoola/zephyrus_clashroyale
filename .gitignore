@@ -1,0 +1,56 @@
+# Handoff docs (contain API keys)
+HANDOFF.md
+
+# Build outputs & release staging
+build/
+app/build/
+.gradle/
+*.apk
+*.jks
+*.keystore
+keystore.properties
+release/
+rust/target/
+
+# Large model files (downloaded via scripts/bootstrap_sherpa_deps.ps1)
+app/src/main/assets/sherpa-onnx-moonshine-base-en-int8/
+app/src/main/assets/sherpa-onnx-zipformer-en-2023-04-01/
+app/src/main/assets/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17-mobile/
+app/src/main/assets/silero_vad.onnx
+app/src/main/assets/silero_vad.int8.onnx
+
+# Native shared libraries (~24MB)
+app/src/main/jniLibs/
+
+# IDE
+.idea/
+*.iml
+local.properties
+
+# Test screenshots & debug images
+clash_test*.png
+calibration_match*.png
+screenshot_*.png
+crop_*.png
+match_*.png
+cdn_*.png
+device_*.png
+
+# Training artifacts (not needed to run the app)
+cls_dataset/
+roboflow_dataset/
+roboflow_model/
+roboflow.zip
+runs/
+*.pth
+yolov8n*.pt
+supercell_cards.json
+m3_test_log.txt
+
+# Cursor MCP config
+.cursor/mcp.json
+.cursor/mcp-wrapper.cjs
+
+# OS
+.DS_Store
+Thumbs.db

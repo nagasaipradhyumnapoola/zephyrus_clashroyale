@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="zephyrus_bg">#09090B</color>
+    <color name="zephyrus_surface">#121216</color>
+    <color name="zephyrus_text_primary">#F4F4F5</color>
+    <color name="zephyrus_accent">#38BDF8</color>
+</resources>
