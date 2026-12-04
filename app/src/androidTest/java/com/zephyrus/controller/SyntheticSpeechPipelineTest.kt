@@ -11,6 +11,7 @@ import com.k2fsa.sherpa.onnx.Vad
 import com.zephyrus.controller.nativecore.LifecycleState
 import com.zephyrus.controller.nativecore.ZephyrusNative
 import com.zephyrus.controller.speech.SpeechService
+import com.zephyrus.controller.speech.SpeechSampleTimeline
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -90,7 +91,9 @@ class SyntheticSpeechPipelineTest {
             val cardJson = context.assets.open("card-data.json").bufferedReader().use { it.readText() }
             assertTrue(ZephyrusNative.loadCardDataJson(cardJson) > 0L)
 
-            val phrases = listOf("Play Knight on the left", "Fireball right bridge", "Cancel")
+            val phrases = listOf("Play Knight on the left", "Fireball right bridge", "Cancel",
+                "What cards do I have", "How much elixir do I have", "Do not play Knight left", "Stop",
+                "Play Knight left then Fireball right bridge")
             val recognized = phrases.mapIndexed { index, phrase ->
                 val file = File.createTempFile("zephyrus_synthetic_${index}_", ".wav", context.cacheDir)
                 fixtures.add(file)
@@ -113,7 +116,27 @@ class SyntheticSpeechPipelineTest {
             ZephyrusNative.tickQueueJson(9000L)
             assertEquals("Cancelled command must never become a simulator play", 0,
                 JSONObject(ZephyrusNative.getSimulatorSnapshotJson()).getJSONArray("play_log").length())
-            Log.i(TAG, "Synthetic fixture pipeline verified Knight/left_bridge, Fireball/right_bridge, and pending cancellation")
+            assertEquals("QUERY_HAND", command(recognized[3], 9010L)
+                .getJSONObject("envelope").getJSONObject("intent").getString("kind"))
+            assertEquals("QUERY_ELIXIR", command(recognized[4], 9020L)
+                .getJSONObject("envelope").getJSONObject("intent").getString("kind"))
+            val negated = command(recognized[5], 9030L)
+            assertTrue("A recognized negation must never dispatch a card", negated.isNull("dispatched_plan"))
+            assertEquals(0, JSONArray(ZephyrusNative.getPendingQueueJson()).length())
+            assertEquals(0, JSONObject(ZephyrusNative.getSimulatorSnapshotJson()).getJSONArray("play_log").length())
+            ZephyrusNative.startSimulatorJson(deck, initialElixir = 10, nowMs = 9040L)
+            val sequence = command(recognized[7], 9050L)
+            assertEquals("SEQUENTIAL_PLAY", sequence.getJSONObject("envelope").getJSONObject("intent").getString("kind"))
+            ZephyrusNative.tickQueueJson(9300L)
+            val sequenceLog = JSONObject(ZephyrusNative.getSimulatorSnapshotJson()).getJSONArray("play_log")
+            assertEquals(2, sequenceLog.length())
+            assertEquals("Knight", sequenceLog.getJSONObject(0).getString("card"))
+            assertEquals("Fireball", sequenceLog.getJSONObject(1).getString("card"))
+            val stopped = command(recognized[6], 9400L)
+            assertEquals("STOP_COMPANION", stopped.getJSONObject("envelope").getJSONObject("intent").getString("kind"))
+            assertFalse(ZephyrusNative.isSessionEligible(session.sessionId))
+            assertFalse(JSONObject(ZephyrusNative.getSimulatorSnapshotJson()).getBoolean("active"))
+            Log.i(TAG, "Synthetic fixture pipeline verified card plays, cancellation, hand/elixir queries, negation, ordered sequence and stop")
         } finally {
             ZephyrusNative.setMasterToggle(false, 10_000L)
             ZephyrusNative.stopSimulator()
@@ -156,11 +179,12 @@ class SyntheticSpeechPipelineTest {
     }
 
     private fun recognizeFixture(recognizer: OnlineRecognizer, vad: Vad, speech: FloatArray): String {
-        val stream = recognizer.createStream()
+        val stream = recognizer.createStream(SpeechService().buildStreamHotwords(deck))
         try {
             vad.reset()
             var hadSpeech = false
             val completed = mutableListOf<String>()
+            val timeline = SpeechSampleTimeline(1L)
             // Padding is synthetic silence, never host microphone input.
             val samples = FloatArray(4000 + speech.size + 40000)
             speech.copyInto(samples, 4000)
@@ -169,17 +193,28 @@ class SyntheticSpeechPipelineTest {
             while (offset < samples.size) {
                 val chunk = samples.copyOfRange(offset, min(offset + 512, samples.size))
                 offset += chunk.size
+                timeline.captured(chunk.size)
                 vad.acceptWaveform(chunk)
                 hadSpeech = hadSpeech || vad.isSpeechDetected()
-                while (!vad.empty()) { hadSpeech = true; vad.pop() }
+                while (!vad.empty()) {
+                    hadSpeech = true
+                    val segment = vad.front()
+                    timeline.completedVadSegment(segment.start, segment.samples.size)
+                    vad.pop()
+                }
+                timeline.speechActivity(vad.isSpeechDetected())
                 stream.acceptWaveform(chunk, 16000)
                 while (recognizer.isReady(stream)) {
                     recognizer.decode(stream)
                     check(++decodeCount < 5000) { "Streaming decode did not terminate" }
                 }
-                if (recognizer.isEndpoint(stream)) {
-                    recognizer.getResult(stream).text.trim().lowercase(Locale.ROOT)
-                        .takeIf { it.isNotBlank() }?.let { completed.add(it) }
+                if (recognizer.isEndpoint(stream) && !vad.isSpeechDetected()) {
+                    val boundaries = timeline.finishUtterance(Long.MAX_VALUE)
+                    // Match production: an ASR endpoint without new VAD speech is never an input.
+                    if (boundaries != null) {
+                        recognizer.getResult(stream).text.trim().lowercase(Locale.ROOT)
+                            .takeIf { it.isNotBlank() }?.let { completed.add(it) }
+                    }
                     recognizer.reset(stream)
                 }
             }

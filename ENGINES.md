@@ -5,7 +5,7 @@
 | Session/Guardian | Rust session, Kotlin Sentinel | Nine states, invalidation, separate practice microphone opt-in |
 | Intent/Aliases | Rust intent/aliases | Supported commands, corrections, questions, ordered requests; no LLM |
 | Knowledge/Response | Rust knowledge/response | Bundled metadata/mechanics, feedback modes |
-| Speech | Kotlin SpeechService, native sherpa | Streaming Zipformer 20M int8 + Silero VAD; no network fallback |
+| Speech | Kotlin SpeechService, native sherpa | WIP INT8 Zipformer en-2023-06-26 + Silero VAD and BPE context/deck bias; endpoint regression remains open; no network fallback |
 | Echo | Kotlin EchoSpeechManager | Installed offline TTS, priority/TTL/deduplication, echo gates |
 | Vision/Delta | Rust vision/delta, C shim | Inherited 103-class classifier, selective ROI updates, shared ORT |
 | Elixir | Rust elixir | Pixel estimator, confidence/freshness, regeneration; live accuracy unmeasured |

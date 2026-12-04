@@ -1,6 +1,6 @@
 # Offline voice pipeline
 
-AudioRecord captures 16 kHz PCM16 in 512-sample chunks. Silero VAD and streaming English Zipformer 20M int8 run through native sherpa-onnx. Stable transcripts reach the Rust intent/scheduler via JNI; no cloud fallback or autonomous strategy exists.
+AudioRecord captures 16 kHz PCM16 in 512-sample chunks. The current WIP uses Silero VAD and INT8 streaming English Zipformer en-2023-06-26 through native sherpa-onnx, with BPE deck/context bias and stale-deck callback rejection. Its shorter endpoint experiment still truncates word endings; see CURRENT_CHECKPOINT.md. Stable transcripts reach the Rust intent/scheduler via JNI; no cloud fallback or autonomous strategy exists.
 
 Recognition events retain their capture-session ID. Model load signals explicit readiness; neither a fixed timer nor the load worker starts recording independently. Stop invalidates generation/session checks, unblocks read, and leaves cleanup to the worker owning the native models.
 

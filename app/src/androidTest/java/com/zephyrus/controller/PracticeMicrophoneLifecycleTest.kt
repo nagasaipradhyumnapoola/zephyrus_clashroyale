@@ -29,19 +29,25 @@ class PracticeMicrophoneLifecycleTest {
         val pkg = instrumentation.targetContext.packageName
         try {
             shell("pm grant $pkg android.permission.RECORD_AUDIO")
-            shell("appops set $pkg RECORD_AUDIO allow")
+            shell("appops set --uid $pkg RECORD_AUDIO allow")
             compose.onNodeWithTag("nav_PRACTICE").performClick()
             compose.runOnIdle { SentinelController.setPracticeMicrophoneEnabled(true) }
             compose.waitUntil(30_000) { SpeechService.instance?.isActivelyListening() == true }
+            SystemClock.sleep(500L)
+            assertTrue("Recorder must remain active after its worker begins reading", SpeechService.instance?.isActivelyListening() == true)
+            val activeMemory = android.os.Debug.MemoryInfo()
+            android.os.Debug.getMemoryInfo(activeMemory)
             val activeSession = ZephyrusNative.currentSessionId()
             val started = SystemClock.elapsedRealtime()
-            shell("appops set $pkg RECORD_AUDIO ignore")
+            shell("appops set --uid $pkg RECORD_AUDIO ignore")
+            assertTrue("The OS must confirm revocation before testing the controller",
+                shell("appops get --uid $pkg RECORD_AUDIO").contains("Uid mode: RECORD_AUDIO: ignore"))
             compose.waitUntil(5_000) { SpeechService.instance?.isActivelyListening() != true }
             val revokeObservedMs = SystemClock.elapsedRealtime() - started
             assertFalse("Revocation must invalidate the original speech session", ZephyrusNative.isSessionEligible(activeSession))
             assertFalse(ZephyrusNative.isAudioAllowed())
             assertTrue("Typed practice remains available", SentinelController.snapshot.value.practiceMode)
-            shell("appops set $pkg RECORD_AUDIO allow")
+            shell("appops set --uid $pkg RECORD_AUDIO allow")
             compose.waitForIdle()
             assertFalse("Regrant must not silently start capture", SpeechService.instance?.isActivelyListening() == true)
             compose.runOnIdle { SentinelController.setPracticeMicrophoneEnabled(true) }
@@ -54,11 +60,14 @@ class PracticeMicrophoneLifecycleTest {
                 .put("appops_command_to_observed_recorder_stop_ms", revokeObservedMs)
                 .put("exact_os_revocation_event_timestamp_known", false)
                 .put("physical_device", false)
+                .put("active_recorder_total_pss_kib", activeMemory.totalPss)
+                .put("includes_instrumentation", true)
             File(instrumentation.targetContext.getExternalFilesDir(null), "microphone-lifecycle.json").writeText(report.toString(2))
         } finally {
             compose.runOnUiThread { SentinelController.emergencyStop() }
-            shell("appops set $pkg RECORD_AUDIO default")
-            shell("pm revoke $pkg android.permission.RECORD_AUDIO")
+            shell("appops set --uid $pkg RECORD_AUDIO allow")
+            // Revoking a runtime permission kills this UID, including the instrumentation.
+            // The host test runner revokes it after instrumentation has finished.
         }
     }
 }

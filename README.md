@@ -6,6 +6,8 @@
 
 **Repository owner and ZEPHYRUS maintainer:** [Naga Sai (@nagasaipradhyumnapoola)](https://github.com/nagasaipradhyumnapoola).
 
+**Current main is a work-in-progress checkpoint:** the latest complete Android run has four failures out of 36 tests. See [CURRENT_CHECKPOINT.md](CURRENT_CHECKPOINT.md). Published RC1 APKs are separate, earlier artifacts; no verified RC2 is claimed.
+
 **Experimental prerelease:** the signed APK is being published at the user's request before remaining end-to-end tests. A known streaming-recognition issue truncates spoken commands. Typed Practice is the currently demonstrated execution path. See TEST_REPORT.md before use.
 
 An Android voice-to-action controller with local streaming speech recognition, Kotlin/Compose platform integration and a real Rust/JNI core.

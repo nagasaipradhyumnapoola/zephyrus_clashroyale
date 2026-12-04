@@ -188,7 +188,7 @@ impl IntentParser {
         if matches!(text, "resume" | "resume listening" | "start listening" | "unmute") {
             return IntentKind::ResumeCompanion;
         }
-        if matches!(text, "stop companion" | "shut down" | "shutdown" | "disable zephyrus") {
+        if matches!(text, "stop" | "stop companion" | "shut down" | "shutdown" | "disable zephyrus") {
             return IntentKind::StopCompanion;
         }
         if matches!(text, "be quiet" | "quiet" | "silent mode" | "shut up" | "mute voice") {

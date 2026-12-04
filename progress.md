@@ -1,6 +1,17 @@
 # Progress Log
 
+## Save-and-push checkpoint — 2026-12-04
+- User explicitly requested committing and pushing every current change before more work. Save the current candidate as WIP, including the new vocabulary, asset manifest and verifier, while excluding private signing credentials and generated build output.
+- Latest debug build succeeded; complete Android instrumentation executed 36 tests with four failures in 76.561 seconds. Earlier seven-phrase speech and actual recorder lifecycle passes are revision-scoped, not a final acceptance claim. CURRENT_CHECKPOINT.md records the pending issues.
+
+## Spoken-command regression continuation (2026-12-04)
+- Reproduced the old 20M model failure on the isolated API35 x86_64 emulator after a fresh debug build. Seven generated phrases included lost card/control/negation prefixes; the test failed, retaining its action assertions.
+- Replaced the active speech configuration with INT8 `en-2023-06-26`, actual BPE deck/context bias and stale-deck-result rejection. Kept the old model in local work backup and the original RC1 release. The revised Android test passed in 24.157 seconds: two verified simulator placements, pending cancellation, hand/elixir queries, negation rejection and Stop. This is generated offline file audio, not microphone/human/acoustic-latency validation.
+- Fixed bare Stop through a failing regression followed by 34 passing Rust tests and clean Clippy. Added pinned asset identities and a build gate; clean dependency restoration passed, and missing/corrupt model fixtures were rejected.
+- Full Android/debug/minified-release regression, final screenshots and signed RC2 artifacts are the next verification steps. Main history remains exclusively authored by the user; archived history and required notices are preserved.
+
 ## Main-branch contributor history (2026-12-04)
+- Contributor APIs list only `nagasaipradhyumnapoola`, but a subsequent fresh browser check still showed two contributors in the homepage widget. The earlier statement that its visible cache had cleared was incorrect. Ownership documentation is pushed; visible-widget cleanup remains unverified.
 - User authorized a new default-branch history with their account as the sole commit author. Preserved the complete old history in a verified local bundle and the `zephyrus-history-before-main-cleanup` branch before replacing main's ancestry.
 - This imports the existing source; required license notices remain. Added direct APK, release and complete-source/model download links to README. Application code and existing release artifacts are unchanged by this repository operation.
 

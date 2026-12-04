@@ -28,4 +28,4 @@ Pop-Location
 
 testDebugUnitTest currently reports NO-SOURCE, not passing JVM test coverage. Kotlin/JNI, lifecycle, model and Compose tests live under app/src/androidTest.
 
-The historical bootstrap script pins URLs but does not verify archive checksums. Model-specific licensing/provenance and reproducible download verification remain distribution gates.
+The current bootstrap uses scripts/offline_assets.json to pin model/native URLs, sizes and SHA256 values. scripts/verify_offline_assets.ps1 runs before Gradle preBuild and rejects missing or changed dependencies. A clean asset restore and missing/corrupt fixtures were tested; see CURRENT_CHECKPOINT.md for the current Android failures and unverified release/device gates. Model-specific licensing/provenance still requires review.

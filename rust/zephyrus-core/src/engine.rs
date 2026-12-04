@@ -889,6 +889,21 @@ mod tests {
     }
 
     #[test]
+    fn bare_stop_disables_practice_and_discards_pending_commands() {
+        let (mut engine, deck) = practice_engine(0.0);
+        engine.handle_spoken_transcript("Knight left", &deck, 0, 0, 0, 1010);
+        assert_eq!(engine.scheduler.pending_list().len(), 1);
+        let old_session = engine.session.current_session_id();
+        let stopped = engine.handle_spoken_transcript("Stop", &deck, 0, 0, 0, 1020);
+        assert!(matches!(stopped.envelope.intent, IntentKind::StopCompanion));
+        assert!(!engine.simulator.active);
+        assert!(engine.scheduler.pending_list().is_empty());
+        assert_ne!(old_session, engine.session.current_session_id());
+        engine.tick_queue(20_000);
+        assert!(engine.simulator.play_log.is_empty());
+    }
+
+    #[test]
     fn stop_companion_deactivates_simulator_and_invalidates_observation() {
         let (mut engine, deck) = practice_engine(7.0);
         engine.handle_spoken_transcript("stop companion", &deck, 1000, 1010, 10, 1020);

@@ -1,5 +1,9 @@
 # Test report — 2026-12-04
 
+## Latest work-in-progress checkpoint
+
+The latest current-source debug build passed, but the complete Android run had **36 tests and four failures in 76.561 seconds**. Rust has **34 passing host tests** and clean Clippy. An earlier seven-phrase generated-audio test and an independent actual emulator recorder lifecycle test passed; the subsequent faster endpoint configuration regressed word endings. See [CURRENT_CHECKPOINT.md](CURRENT_CHECKPOINT.md) for the four failures. Results below describe earlier RC1 revisions unless explicitly stated otherwise; they do not certify the current candidate.
+
 ## Prerelease decision
 
 The user explicitly prioritized releasing the APK before remaining tests. The release is marked experimental/prerelease. Known failures remain visible; no final-APK end-to-end pass is claimed.

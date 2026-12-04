@@ -8,7 +8,9 @@ Current user-approved milestone (2026-12-04): finish the local APK and simulator
 Latest user priority: publish the installable APK first and continue remaining tests later. Publish an explicitly unverified prerelease, not a stable/fully tested release. Known speech-recognition failure remains disclosed; live adapters remain disabled.
 
 ## Next Step
-Finish generated-speech recognition investigation, rebuild the final source, run debug and minified-release instrumentation on the clean `zephyrus-qa` emulator, inspect unobscured screenshots, publish verified regression fixes phase-wise, and package signed APKs with measured evidence. Live-game execution is blocked until a publisher-authorized adapter/environment is supplied.
+
+Immediate user priority: commit and push all work so far as a documented WIP snapshot before more engineering or contributor-widget changes. The latest Android run has four failures out of 36; resolve the failures listed in CURRENT_CHECKPOINT.md before claiming phase completion or publishing a verified RC2.
+The old-model speech-prefix failure has a passing seven-phrase generated-audio regression using the alternative INT8 model and BPE context/deck bias. Run the full debug and minified-release instrumentation on the isolated `zephyrus-qa` emulator, inspect unobscured screenshots, verify signed RC2 size/signatures, update measured evidence, commit/push the verified phase and publish its source/APKs. Human speech/physical performance and live-game execution remain separate gates; no authorized live adapter/environment has been supplied.
 
 ## Current Phase
 Phase 9 (regression fixes include gaps discovered in Phases 3–8)

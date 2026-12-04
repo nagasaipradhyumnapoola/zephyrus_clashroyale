@@ -84,11 +84,17 @@ internal class SpeechSampleTimeline(
         completedEndSample = null
     }
 
+    fun isUtteranceTooLong(): Boolean {
+        val onset = completedOnsetSample ?: onsetSample ?: return false
+        val end = completedEndSample ?: activeEndSample ?: return false
+        return end - onset >= sampleRate.toLong() * 15L
+    }
+
     /** Returns estimated onset/end; missing VAD evidence cannot become measured speech. */
     fun finishUtterance(recognitionDoneMs: Long): Pair<Long, Long>? {
         val onset = completedOnsetSample ?: onsetSample
         val end = completedEndSample ?: activeEndSample
-        val result = if (onset != null && end != null) {
+        val result = if (onset != null && end != null && !isUtteranceTooLong()) {
             val onsetMs = sampleTimeMs(onset).coerceAtMost(recognitionDoneMs)
             onsetMs to sampleTimeMs(end).coerceIn(onsetMs, recognitionDoneMs)
         } else null
@@ -109,7 +115,7 @@ internal class SpeechSampleTimeline(
 
 /**
  * Game-scoped offline streaming speech recognizer using Silero VAD (int8) +
- * streaming English Zipformer (20M int8) with output-aware echo gating.
+ * streaming English Zipformer (int8) with output-aware echo gating.
  */
 class SpeechService : Service() {
 
@@ -118,7 +124,7 @@ class SpeechService : Service() {
         private const val CHANNEL_ID = "zephyrus_speech"
         private const val NOTIFICATION_ID = 1002
         private const val SAMPLE_RATE = 16000
-        private const val STREAM_MODEL_DIR = "sherpa-onnx-streaming-zipformer-en-20M-2023-02-17-mobile"
+        private const val STREAM_MODEL_DIR = "sherpa-onnx-streaming-zipformer-en-2023-06-26"
         private const val VAD_MODEL_ASSET = "silero_vad.int8.onnx"
         private val modelExtractionLock = Any()
 
@@ -148,8 +154,7 @@ class SpeechService : Service() {
     @Volatile
     private var isModelLoaded = false
 
-    @Volatile
-    private var isReloadingHotwords = false
+    private val hotwordsRevision = AtomicLong(0L)
 
     @Volatile
     var isVoiceActivityDetected = false
@@ -253,47 +258,51 @@ class SpeechService : Service() {
             featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
             modelConfig = OnlineModelConfig(
                 transducer = OnlineTransducerModelConfig(
-                    encoder = "$modelDir/encoder-epoch-99-avg-1.int8.onnx",
-                    decoder = "$modelDir/decoder-epoch-99-avg-1.onnx",
-                    joiner = "$modelDir/joiner-epoch-99-avg-1.int8.onnx",
+                    encoder = "$modelDir/encoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx",
+                    decoder = "$modelDir/decoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx",
+                    joiner = "$modelDir/joiner-epoch-99-avg-1-chunk-16-left-128.int8.onnx",
                 ),
                 tokens = "$modelDir/tokens.txt",
                 numThreads = 2,
                 debug = false,
                 provider = "cpu",
-                modelType = "zipformer",
+                // Let the native runtime read the model's architecture metadata.
+                modelType = "",
+                modelingUnit = "bpe",
+                bpeVocab = "$filesDir/voice_bpe.vocab",
             ),
             endpointConfig = EndpointConfig(
                 rule1 = EndpointRule(false, 1.8f, 0.0f),
-                rule2 = EndpointRule(true, 0.55f, 0.0f),
+                // Silero's 220 ms end-of-speech gate supplies the required silence evidence.
+                rule2 = EndpointRule(true, 0.12f, 0.0f),
                 rule3 = EndpointRule(false, 0.0f, 15.0f),
             ),
             enableEndpoint = true,
-            decodingMethod = "greedy_search",
+            decodingMethod = "modified_beam_search",
             maxActivePaths = 4,
+            hotwordsFile = "$filesDir/hotwords.txt",
+            hotwordsScore = 3.0f,
         )
     }
 
     fun reloadHotwords() {
-        if (!isModelLoaded || isReloadingHotwords) return
-        thread(name = "Zephyrus-HotwordsReload") {
-            isReloadingHotwords = true
-            try {
-                // Streaming greedy decoder stays warm; deck hotwords are applied in Rust IntentEngine biasing.
-                Log.i(TAG, "Deck vocabulary synchronized (${DeckManager.currentDeck.size} cards)")
-            } finally {
-                isReloadingHotwords = false
-            }
-        }
+        hotwordsRevision.incrementAndGet()
     }
+
+    internal fun buildStreamHotwords(cards: List<String>): String = cards.take(8)
+        .map { name -> name.replace(".", "").replace("-", " ")
+            .replace(Regex("[^A-Za-z0-9 ]"), "").uppercase(Locale.ROOT)
+            .replace(Regex("\\s+"), " ").trim().take(64) }
+        .filter { it.isNotEmpty() }.distinct().joinToString("/") { "$it :3.0" }
 
     internal fun extractModelFiles(context: Context) {
         val assetFiles = listOf(
             VAD_MODEL_ASSET,
             "hotwords.txt",
-            "$STREAM_MODEL_DIR/encoder-epoch-99-avg-1.int8.onnx",
-            "$STREAM_MODEL_DIR/decoder-epoch-99-avg-1.onnx",
-            "$STREAM_MODEL_DIR/joiner-epoch-99-avg-1.int8.onnx",
+            "voice_bpe.vocab",
+            "$STREAM_MODEL_DIR/encoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx",
+            "$STREAM_MODEL_DIR/decoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx",
+            "$STREAM_MODEL_DIR/joiner-epoch-99-avg-1-chunk-16-left-128.int8.onnx",
             "$STREAM_MODEL_DIR/tokens.txt",
         )
         for (assetPath in assetFiles) {
@@ -391,7 +400,9 @@ class SpeechService : Service() {
     ) {
         var stream: OnlineStream? = null
         try {
-            stream = recognizer.createStream()
+            var streamRevision = hotwordsRevision.get()
+            var activeStream = recognizer.createStream(buildStreamHotwords(DeckManager.currentDeck.map { it.name }))
+            stream = activeStream
             detector.reset()
             val shortBuf = ShortArray(512)
             val floatBuf = FloatArray(512)
@@ -405,9 +416,20 @@ class SpeechService : Service() {
                 if (readCount < 0) error("Microphone read failed: $readCount")
                 if (readCount == 0) continue
                 timeline.captured(readCount)
+                if (streamRevision != hotwordsRevision.get()) {
+                    streamRevision = hotwordsRevision.get()
+                    activeStream.release()
+                    activeStream = recognizer.createStream(buildStreamHotwords(DeckManager.currentDeck.map { it.name }))
+                    stream = activeStream
+                    detector.reset()
+                    timeline.resetVad()
+                    lastPartial = ""
+                    isVoiceActivityDetected = false
+                    continue
+                }
                 if (EchoSpeechManager.shouldGateMicrophone()) {
                     if (!echoWasGated) {
-                        recognizer.reset(stream)
+                        recognizer.reset(activeStream)
                         detector.reset()
                         timeline.resetVad()
                     }
@@ -435,23 +457,29 @@ class SpeechService : Service() {
                 val speechNow = detector.isSpeechDetected()
                 timeline.speechActivity(speechNow)
                 isVoiceActivityDetected = speechNow
-                if (!isCurrentListening(sessionId, generation)) break
-                stream.acceptWaveform(samples, SAMPLE_RATE)
-                while (isCurrentListening(sessionId, generation) && recognizer.isReady(stream)) {
-                    recognizer.decode(stream)
+                if (timeline.isUtteranceTooLong()) {
+                    postServiceError("Spoken request exceeded 15 seconds. Stop and restart voice practice with a shorter command.", sessionId)
+                    break
                 }
                 if (!isCurrentListening(sessionId, generation)) break
-                val text = recognizer.getResult(stream).text.trim().lowercase(Locale.ROOT)
+                activeStream.acceptWaveform(samples, SAMPLE_RATE)
+                while (isCurrentListening(sessionId, generation) && recognizer.isReady(activeStream)) {
+                    recognizer.decode(activeStream)
+                }
+                if (!isCurrentListening(sessionId, generation)) break
+                val text = recognizer.getResult(activeStream).text.trim().lowercase(Locale.ROOT)
+                val resultRevision = streamRevision
                 if (text.isNotEmpty() && text != lastPartial) {
                     lastPartial = text
                     handler.post {
-                        if (isCurrentListening(sessionId, generation) && !EchoSpeechManager.shouldGateMicrophone()) {
+                        if (isCurrentListening(sessionId, generation) && resultRevision == hotwordsRevision.get() &&
+                            !EchoSpeechManager.shouldGateMicrophone()) {
                             onPartialTranscript?.invoke(text)
                         }
                     }
                 }
-                if (recognizer.isEndpoint(stream)) {
-                    recognizer.reset(stream)
+                if (recognizer.isEndpoint(activeStream) && !speechNow) {
+                    recognizer.reset(activeStream)
                     lastPartial = ""
                     isVoiceActivityDetected = false
                     val doneMs = SystemClock.elapsedRealtime()
@@ -461,7 +489,7 @@ class SpeechService : Service() {
                     if (text.isBlank() || EchoSpeechManager.isSelfEchoTranscript(text)) continue
                     val event = SpeechRecognitionEvent(text, onset, endpointMs, doneMs, false, sessionId)
                     handler.post {
-                        if (isCurrentListening(sessionId, generation) &&
+                        if (isCurrentListening(sessionId, generation) && resultRevision == hotwordsRevision.get() &&
                             !EchoSpeechManager.shouldGateMicrophone() && !EchoSpeechManager.isSelfEchoTranscript(text)) {
                             // Rich callback is authoritative; legacy callback is only a fallback.
                             val receiver = onRecognitionEvent

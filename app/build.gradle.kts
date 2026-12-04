@@ -24,8 +24,8 @@ android {
         applicationId = "com.zephyrus.controller"
         minSdk = 28
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.0-rc.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -97,6 +97,8 @@ android {
 
     packaging {
         jniLibs {
+            // Compress libraries in the APK; Android extracts them for normal native loading.
+            useLegacyPackaging = true
             // sherpa JNI depends directly on ORT, not the separate C/C++ API wrappers.
             excludes += setOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")
             // Cargo's release profile already strips this library; avoid a second strip pass.
@@ -158,6 +160,14 @@ val buildRustCore by tasks.registering(Exec::class) {
     )
 }
 
+val verifyOfflineAssets by tasks.registering(Exec::class) {
+    group = "verification"
+    description = "Reject missing or changed bundled offline model/native dependencies"
+    workingDir = rootProject.projectDir
+    commandLine("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+        "-File", rootProject.file("scripts/verify_offline_assets.ps1").absolutePath)
+}
+
 tasks.named("preBuild") {
-    dependsOn(buildRustCore)
+    dependsOn(verifyOfflineAssets, buildRustCore)
 }

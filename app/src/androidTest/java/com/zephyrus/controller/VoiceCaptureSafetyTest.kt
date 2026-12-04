@@ -63,6 +63,16 @@ class VoiceCaptureSafetyTest {
         assertEquals(0L, ScreenCaptureService.getLatestFrameTimestampMs())
     }
 
+    @Test
+    fun overlongSpeechCannotProduceDispatchableBoundary() {
+        val timeline = SpeechSampleTimeline(1000L)
+        repeat(470) { timeline.captured(512); timeline.speechActivity(true) }
+        assertNull("A continuous request beyond 15 seconds must be rejected", timeline.finishUtterance(Long.MAX_VALUE))
+        timeline.captured(512)
+        timeline.speechActivity(true)
+        assertTrue("A subsequent short utterance has its own boundary", timeline.finishUtterance(Long.MAX_VALUE) != null)
+    }
+
     /** No AudioRecord, service start, microphone permission, or synthesized speech is used. */
     @Test
     fun bundledOfflineModelsLoadAndDecodeSyntheticSilence() {

@@ -1,5 +1,12 @@
 # Known Defects & Resolution Log (`BUGS.md`)
 
+## Current checkpoint failures — 2026-12-04
+- Speech: the shorter endpoint experiment truncates final words, including cancellation (`cance`) and Stop (`sto`). The earlier seven-phrase pass used the preceding configuration.
+- Vision test: supported card-key count is 102 while the test expects 103; ONNX output and label count are both 103. Root cause remains open.
+- Silence test: raw ASR emits `AND` on synthetic silence; verify final VAD/controller suppression rather than claiming an executed action.
+- HUD test: the short-window test uses the Compose rule's setContent after the Activity already set its content.
+- Current Android result is 36 tests / four failures; final RC2 and physical/live acceptance remain pending. See CURRENT_CHECKPOINT.md.
+
 ## Codex continuation findings
 - Fixed in source, final Android verification pending: stale paused/locked queues, nonatomic transcript session checks across revocation, stale frames relabeled as current, speculative verification before gesture acknowledgement, no-permission Practice, practice focus loss, readiness timer/duplicate callbacks, out-of-scope TTS, and incomplete Compose HUD.
 - Active blocker: generated offline TTS phrases are recognized as truncated fragments by the current speech test. Do not relax command matching to allow them; investigate fixture/streaming model/runtime behavior.

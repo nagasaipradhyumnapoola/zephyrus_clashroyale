@@ -4,6 +4,7 @@ Checked 2026-12-04. Repository/runtime licensing does not by itself establish th
 
 | Asset | Provenance | Status |
 |---|---|---|
+| Active WIP INT8 Zipformer en-2023-06-26 | [Model author's repository](https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26), revision 672fbf1b30579d6585301139bb363f42a0ad4a24; exact files in scripts/offline_assets.json | Model card declares Apache-2.0. Runtime and dataset provenance remain distinct; this does not clear the other inherited assets. |
 | Streaming Zipformer English 20M mobile int8 | k2-fsa/sherpa-onnx asr-models release, 2023-02-17-mobile variant | Runtime repository is Apache-2.0. Model-specific weight/training-data terms need final distribution review; no blanket approval is claimed. |
 | Silero VAD int8 | snakers4/silero-vad via sherpa-onnx model release | Upstream repository MIT verified through GitHub license API; retain notice and verify specific derivative provenance. |
 | card_classifier.onnx, 103 classes | Local INT8 derivative of inherited YOLOv8n-cls card_classifier.ptl | Specific model license unresolved. Upstream foundation MIT does not establish separate weight licensing. Ultralytics repository license API returns AGPL-3.0. Confirm compliance for the actual trained model, obtain an appropriate license or retrain on a permissively licensed backbone with suitable data. |

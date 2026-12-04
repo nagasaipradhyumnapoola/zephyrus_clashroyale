@@ -16,6 +16,7 @@ rust/target/
 app/src/main/assets/sherpa-onnx-moonshine-base-en-int8/
 app/src/main/assets/sherpa-onnx-zipformer-en-2023-04-01/
 app/src/main/assets/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17-mobile/
+app/src/main/assets/sherpa-onnx-streaming-zipformer-en-2023-06-26/
 app/src/main/assets/silero_vad.onnx
 app/src/main/assets/silero_vad.int8.onnx
 

@@ -1,0 +1,96 @@
+{
+  "schema": 1,
+  "speech_model": "csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26",
+  "speech_revision": "672fbf1b30579d6585301139bb363f42a0ad4a24",
+  "speech_license": "Apache-2.0; see the model card and MODEL_LICENSES.md",
+  "speech_files": [
+    {
+      "path": "app/src/main/assets/sherpa-onnx-streaming-zipformer-en-2023-06-26/encoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx",
+      "bytes": 71083163,
+      "sha256": "563fde436d16cf7607cf408cd6b30909819d03162652ef389c2450ced3f45ac1",
+      "url": "https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26/resolve/672fbf1b30579d6585301139bb363f42a0ad4a24/encoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx"
+    },
+    {
+      "path": "app/src/main/assets/sherpa-onnx-streaming-zipformer-en-2023-06-26/decoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx",
+      "bytes": 1307236,
+      "sha256": "98da299f471e38bb4e1a8df579b8cc9122d6039576a77e357b3c60f17dd83b02",
+      "url": "https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26/resolve/672fbf1b30579d6585301139bb363f42a0ad4a24/decoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx"
+    },
+    {
+      "path": "app/src/main/assets/sherpa-onnx-streaming-zipformer-en-2023-06-26/joiner-epoch-99-avg-1-chunk-16-left-128.int8.onnx",
+      "bytes": 259335,
+      "sha256": "d944208d660d67c8d72cd2acaeac971fa5ceb8c80e76c1968148846fedd6e297",
+      "url": "https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26/resolve/672fbf1b30579d6585301139bb363f42a0ad4a24/joiner-epoch-99-avg-1-chunk-16-left-128.int8.onnx"
+    },
+    {
+      "path": "app/src/main/assets/sherpa-onnx-streaming-zipformer-en-2023-06-26/tokens.txt",
+      "bytes": 5048,
+      "sha256": "49e3c2646595fd907228b3c6787069658f67b17377c60aeb8619c4551b2316fb",
+      "url": "https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26/resolve/672fbf1b30579d6585301139bb363f42a0ad4a24/tokens.txt"
+    }
+  ],
+  "vad": {
+    "path": "app/src/main/assets/silero_vad.int8.onnx",
+    "bytes": 212860,
+    "sha256": "c36d490aff5ab924ca6c7aeec4d8f6bd3d22db6fa17611b9c5b17eae58ac3a20",
+    "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.int8.onnx"
+  },
+  "native_archive": {
+    "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.23/sherpa-onnx-v1.12.23-android.tar.bz2",
+    "bytes": 35701718,
+    "sha256": "74ed3079808f6fda2fe035bf52e22f90c7ff5fc2e7c3dbf4eecd7c9e4df2c07b"
+  },
+  "native_libraries": [
+    {
+      "path": "app/src/main/jniLibs/arm64-v8a/libonnxruntime.so",
+      "bytes": 15988232,
+      "sha256": "c7c0e6b0f9c364a4df4bfc9a3a3576b691899e96f4d9beb60f3b3a7ce4bf572c",
+      "archive_path": "./jniLibs/arm64-v8a/libonnxruntime.so"
+    },
+    {
+      "path": "app/src/main/jniLibs/arm64-v8a/libsherpa-onnx-jni.so",
+      "bytes": 4602616,
+      "sha256": "a6e55c27b95777c0abad539cc92b1e6430c2cee64c02bab576a57853e0c5c3d1",
+      "archive_path": "./jniLibs/arm64-v8a/libsherpa-onnx-jni.so"
+    },
+    {
+      "path": "app/src/main/jniLibs/x86_64/libonnxruntime.so",
+      "bytes": 18152800,
+      "sha256": "1eda995a3d24e48492aa2e671f4b69624d32a7c227dc7e0904c433e83df1aa7e",
+      "archive_path": "./jniLibs/x86_64/libonnxruntime.so"
+    },
+    {
+      "path": "app/src/main/jniLibs/x86_64/libsherpa-onnx-jni.so",
+      "bytes": 4960456,
+      "sha256": "22dc037f5aecfc96ceb9247ef85015f872fcba2f7335d4be6a484c31276e651c",
+      "archive_path": "./jniLibs/x86_64/libsherpa-onnx-jni.so"
+    }
+  ],
+  "support_files": [
+    {
+      "path": "app/src/main/assets/card_classifier.onnx",
+      "bytes": 1629630,
+      "sha256": "9c6fb2171b0e04535232e0f7df57f4e6eb172864640ee7741b469ec971b8fc7c"
+    },
+    {
+      "path": "app/src/main/assets/card-data.json",
+      "bytes": 54338,
+      "sha256": "5fb2ece8c952e4ee099528e33d704684c52149d47ce61b9ad13a29832fceaec2"
+    },
+    {
+      "path": "app/src/main/assets/card_classes.json",
+      "bytes": 2321,
+      "sha256": "e02c5399545a460511cd5fd072b776ef332fc5bf44e5a6df759eec2ec1c2d0aa"
+    },
+    {
+      "path": "app/src/main/assets/voice_bpe.vocab",
+      "bytes": 13090,
+      "sha256": "07faf15b7ce36e03c516479bb72b5d32bc74363ffa7151a60c4c5a689f32159e"
+    },
+    {
+      "path": "app/src/main/assets/hotwords.txt",
+      "bytes": 162,
+      "sha256": "b77edb082bde9805a79126cee3de7d2da7a3d6c8b634a1c17a5a2ad4679e5c3b"
+    }
+  ]
+}

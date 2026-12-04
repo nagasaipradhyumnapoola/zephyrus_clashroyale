@@ -2,6 +2,12 @@
 
 All notable engineering phases for **ZEPHYRUS** (`com.zephyrus.controller`) are documented here.
 
+## Unreleased — work-in-progress checkpoint
+- Saved all current engineering work at the user's explicit request before further fixes; this is not a verified release milestone.
+- Added the alternative INT8 speech model configuration, BPE deck/context bias, stale-deck transcript rejection, bare Stop support, shorter endpoint experiment and a 15-second utterance guard.
+- Added pinned dependency restoration, SHA256/size verification and a pre-build asset gate; updated candidate version/packaging and expanded Android regressions.
+- Current evidence: 34 Rust tests pass; current debug build passes; latest complete Android run has four failures out of 36 tests. Details and limits are in CURRENT_CHECKPOINT.md.
+
 ## v1.0.0-rc.1 — Experimental APK Prerelease
 - Published at user request before remaining tests, with the known speech-prefix failure disclosed and live-game adapter disabled.
 - Signed ARM64 APK: 56,201,289 bytes; signed x86_64 APK: 58,802,922 bytes. Both APK Signature Scheme v2 checks pass. SHA256 and measured model/package audits are release assets.

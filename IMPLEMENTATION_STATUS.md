@@ -1,5 +1,9 @@
 # ZEPHYRUS implementation status
 
+## Current checkpoint — 2026-12-04
+
+All current engineering work is being saved at the user's request as a work-in-progress snapshot. The active source now uses the `en-2023-06-26` INT8 speech model and version `1.0.0-rc.2`; Rust tests number 34. The latest complete Android debug run executed 36 tests with four failures. No signed RC2 release or final end-to-end pass is claimed. See [CURRENT_CHECKPOINT.md](CURRENT_CHECKPOINT.md) for the current implementation, exact failures and verification boundaries. The RC1-era table below is historical and is superseded by this checkpoint.
+
 Updated 2026-12-04. Current user priority is an installable APK prerelease first; remaining end-to-end tests follow later. **This is not a stable, fully tested product release.**
 
 | Area | Current implementation | Verification / remaining gap |

@@ -8,6 +8,7 @@ import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.zephyrus.controller.command.CommandRouter
 import com.zephyrus.controller.nativecore.ZephyrusNative
+import com.zephyrus.controller.speech.SpeechService
 
 object DeckManager {
 
@@ -113,6 +114,7 @@ object DeckManager {
     fun setDeck(cards: List<CardInfo>, context: Context? = null) {
         currentDeck = cards
         CommandRouter.deckCards = cards.map { it.name }
+        SpeechService.instance?.reloadHotwords()
 
         context?.let { writeDeckHotwords(it, cards) }
         context?.let { ctx ->
