@@ -131,7 +131,7 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     // JSON parsing (card database metadata)
-    implementation("com.google.code.gson:gson:2.11.0")
+    implementation("com.google.code.gson:gson:2.15.0")
 
     // Unit & instrumentation testing
     testImplementation("junit:junit:4.13.2")
