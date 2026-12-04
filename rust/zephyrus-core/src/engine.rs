@@ -1,8 +1,14 @@
-use crate::intent::{FeedbackModePref, IntentEnvelope, IntentParser};
+use crate::elixir::BattlePhase;
+use crate::intent::{FeedbackModePref, IntentEnvelope, IntentKind, IntentParser};
 use crate::knowledge::KnowledgeBase;
+use crate::response::{EchoResponseEngine, SpeechPriority, SpokenUtterance};
+use crate::scheduler::{ActionStatus, CommandRecord, CommandScheduler};
 use crate::session::{PermissionSnapshot, SessionManager, SessionSnapshot};
+use crate::simulator::{PracticeSimulator, SimulatorSnapshot};
 use crate::spatial::ScreenGeometry;
-use crate::telemetry::{LatencyMetrics, TelemetryTracker};
+use crate::telemetry::{LatencyBreakdown, LatencyMetrics, TelemetryTracker};
+use crate::validator::{validate_play_step, ValidatedActionPlan, ValidationOutcome};
+use crate::verify::{apply_verification_status, evaluate_verification};
 use crate::vision::VisionPipeline;
 use crate::CORE_VERSION;
 use serde::Serialize;
@@ -13,8 +19,30 @@ pub struct EngineHealth {
     pub session: SessionSnapshot,
     pub audio_capture_allowed: bool,
     pub vision_ready: bool,
+    pub simulator_active: bool,
     pub telemetry: LatencyMetrics,
     pub knowledge_cards: usize,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ProcessTranscriptResult {
+    pub envelope: IntentEnvelope,
+    pub dispatched_plan: Option<ValidatedActionPlan>,
+    pub dispatched_command_id: Option<u64>,
+    pub use_simulator: bool,
+    pub speech: Option<SpokenUtterance>,
+    pub ui_status: String,
+    pub control_action: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct TickQueueResult {
+    pub dispatched_plan: Option<ValidatedActionPlan>,
+    pub dispatched_command_id: Option<u64>,
+    pub use_simulator: bool,
+    pub verified_update: Option<CommandRecord>,
+    pub speech: Option<SpokenUtterance>,
+    pub ui_status: Option<String>,
 }
 
 pub struct ZephyrusEngine {
@@ -23,6 +51,8 @@ pub struct ZephyrusEngine {
     pub knowledge: KnowledgeBase,
     pub parser: IntentParser,
     pub vision: VisionPipeline,
+    pub scheduler: CommandScheduler,
+    pub simulator: PracticeSimulator,
     pub geometry: ScreenGeometry,
     pub feedback_mode: FeedbackModePref,
     next_command_id: u64,
@@ -36,6 +66,8 @@ impl ZephyrusEngine {
             knowledge: KnowledgeBase::new(),
             parser: IntentParser::new(),
             vision: VisionPipeline::new(),
+            scheduler: CommandScheduler::new(),
+            simulator: PracticeSimulator::new(),
             geometry: ScreenGeometry::default(),
             feedback_mode: FeedbackModePref::Normal,
             next_command_id: 1,
@@ -47,15 +79,35 @@ impl ZephyrusEngine {
     }
 
     pub fn set_master_toggle(&mut self, enabled: bool, now_ms: u64) -> SessionSnapshot {
-        self.session.set_master_toggle(enabled, now_ms)
+        let prev_sid = self.session.current_session_id();
+        let snap = self.session.set_master_toggle(enabled, now_ms);
+        if snap.session_id != prev_sid {
+            self.scheduler.invalidate_session(snap.session_id);
+            self.vision.reset_for_session(snap.session_id);
+        }
+        snap
     }
 
     pub fn set_permissions(&mut self, perms: PermissionSnapshot, now_ms: u64) -> SessionSnapshot {
-        self.session.set_permissions(perms, now_ms)
+        let prev_sid = self.session.current_session_id();
+        let snap = self.session.set_permissions(perms, now_ms);
+        if snap.session_id != prev_sid {
+            self.scheduler.invalidate_session(snap.session_id);
+        }
+        snap
     }
 
     pub fn on_foreground_package(&mut self, pkg: &str, now_ms: u64) -> SessionSnapshot {
-        self.session.on_foreground_package(pkg, now_ms)
+        let prev_sid = self.session.current_session_id();
+        let snap = self.session.on_foreground_package(pkg, now_ms);
+        if snap.session_id != prev_sid {
+            self.scheduler.invalidate_session(snap.session_id);
+            self.vision.reset_for_session(snap.session_id);
+            if !snap.practice_mode {
+                self.simulator.stop();
+            }
+        }
+        snap
     }
 
     pub fn parse_transcript(
@@ -81,14 +133,664 @@ impl ZephyrusEngine {
         env
     }
 
+    pub fn handle_spoken_transcript(
+        &mut self,
+        raw_transcript: &str,
+        deck_cards: &[String],
+        speech_onset_ms: u64,
+        speech_endpoint_ms: u64,
+        recognition_ms: u64,
+        now_ms: u64,
+    ) -> ProcessTranscriptResult {
+        if self.simulator.active {
+            let sid = self.session.current_session_id();
+            self.simulator.tick(sid, now_ms, &mut self.vision, &self.knowledge);
+        }
+        let sid = self.session.current_session_id();
+        self.scheduler.expire_stale(sid, now_ms);
+
+        let t0 = std::time::Instant::now();
+        let env = self.parse_transcript(raw_transcript, deck_cards, now_ms);
+        let intent_ms = t0.elapsed().as_millis() as u64;
+
+        match &env.intent {
+            IntentKind::CancelPending => {
+                let cancelled = self.scheduler.cancel_all(now_ms);
+                let msg = if cancelled > 0 {
+                    "Command cancelled."
+                } else {
+                    "No pending command to cancel."
+                };
+                return ProcessTranscriptResult {
+                    envelope: env,
+                    dispatched_plan: None,
+                    dispatched_command_id: None,
+                    use_simulator: self.simulator.active,
+                    speech: self.utterance(msg, SpeechPriority::Urgent, "cancel"),
+                    ui_status: msg.to_string(),
+                    control_action: None,
+                };
+            }
+            IntentKind::PauseCompanion => {
+                self.session.set_manual_pause(true, now_ms);
+                return ProcessTranscriptResult {
+                    envelope: env,
+                    dispatched_plan: None,
+                    dispatched_command_id: None,
+                    use_simulator: self.simulator.active,
+                    speech: self.utterance("Listening paused.", SpeechPriority::Normal, "pause"),
+                    ui_status: "Paused".to_string(),
+                    control_action: Some("PAUSE".to_string()),
+                };
+            }
+            IntentKind::ResumeCompanion => {
+                self.session.set_manual_pause(false, now_ms);
+                return ProcessTranscriptResult {
+                    envelope: env,
+                    dispatched_plan: None,
+                    dispatched_command_id: None,
+                    use_simulator: self.simulator.active,
+                    speech: self.utterance("Listening resumed.", SpeechPriority::Normal, "resume"),
+                    ui_status: "Listening".to_string(),
+                    control_action: Some("RESUME".to_string()),
+                };
+            }
+            IntentKind::StopCompanion => {
+                self.set_master_toggle(false, now_ms);
+                return ProcessTranscriptResult {
+                    envelope: env,
+                    dispatched_plan: None,
+                    dispatched_command_id: None,
+                    use_simulator: false,
+                    speech: None,
+                    ui_status: "Stopped".to_string(),
+                    control_action: Some("STOP_COMPANION".to_string()),
+                };
+            }
+            IntentKind::SetFeedbackMode { mode } => {
+                let mode_val = *mode;
+                self.feedback_mode = mode_val;
+                let msg = match mode_val {
+                    FeedbackModePref::Silent => "Voice feedback muted.",
+                    FeedbackModePref::Minimal => "Minimal feedback active.",
+                    FeedbackModePref::Normal => "Voice feedback active.",
+                    FeedbackModePref::Beginner => "Beginner explanation mode active.",
+                };
+                return ProcessTranscriptResult {
+                    envelope: env,
+                    dispatched_plan: None,
+                    dispatched_command_id: None,
+                    use_simulator: self.simulator.active,
+                    speech: if mode_val == FeedbackModePref::Silent {
+                        None
+                    } else {
+                        Some(SpokenUtterance {
+                            text: msg.to_string(),
+                            priority: SpeechPriority::Normal,
+                            dedupe_key: "mode_change".to_string(),
+                            ttl_ms: 3000,
+                        })
+                    },
+                    ui_status: msg.to_string(),
+                    control_action: Some(format!("SET_MODE:{mode_val:?}")),
+                };
+            }
+            IntentKind::QueryHand => {
+                let hand = self.vision.current_state().hand_card_names();
+                let sp = EchoResponseEngine::format_hand_response(&hand, self.feedback_mode);
+                let ui = sp.as_ref().map(|u| u.text.clone()).unwrap_or_else(|| "Hand queried".to_string());
+                return ProcessTranscriptResult {
+                    envelope: env,
+                    dispatched_plan: None,
+                    dispatched_command_id: None,
+                    use_simulator: self.simulator.active,
+                    speech: sp,
+                    ui_status: ui,
+                    control_action: None,
+                };
+            }
+            IntentKind::QueryElixir => {
+                let st = self.vision.current_state();
+                let sp = EchoResponseEngine::format_elixir_response(
+                    Some(st.elixir.integer_value),
+                    st.elixir_is_reliable(),
+                    self.feedback_mode,
+                );
+                let ui = sp.as_ref().map(|u| u.text.clone()).unwrap_or_else(|| "Elixir queried".to_string());
+                return ProcessTranscriptResult {
+                    envelope: env,
+                    dispatched_plan: None,
+                    dispatched_command_id: None,
+                    use_simulator: self.simulator.active,
+                    speech: sp,
+                    ui_status: ui,
+                    control_action: None,
+                };
+            }
+            IntentKind::QueryAffordable => {
+                let st = self.vision.current_state();
+                let sp = EchoResponseEngine::format_affordable_response(
+                    &st.hand_card_names(),
+                    Some(st.elixir.integer_value),
+                    st.elixir_is_reliable(),
+                    st.last_played_cost,
+                    &self.knowledge,
+                    self.feedback_mode,
+                );
+                let ui = sp.as_ref().map(|u| u.text.clone()).unwrap_or_else(|| "Affordable queried".to_string());
+                return ProcessTranscriptResult {
+                    envelope: env,
+                    dispatched_plan: None,
+                    dispatched_command_id: None,
+                    use_simulator: self.simulator.active,
+                    speech: sp,
+                    ui_status: ui,
+                    control_action: None,
+                };
+            }
+            IntentKind::ExplainCard { card } => {
+                let msg = self
+                    .knowledge
+                    .explain_card(card)
+                    .unwrap_or_else(|| format!("No local details found for {card}."));
+                return ProcessTranscriptResult {
+                    envelope: env,
+                    dispatched_plan: None,
+                    dispatched_command_id: None,
+                    use_simulator: self.simulator.active,
+                    speech: self.utterance(&msg, SpeechPriority::Normal, "explain_card"),
+                    ui_status: msg,
+                    control_action: None,
+                };
+            }
+            IntentKind::ExplainMechanic { topic } => {
+                let msg = self
+                    .knowledge
+                    .explain_mechanic(topic)
+                    .unwrap_or_else(|| format!("No glossary entry for {topic}."));
+                return ProcessTranscriptResult {
+                    envelope: env,
+                    dispatched_plan: None,
+                    dispatched_command_id: None,
+                    use_simulator: self.simulator.active,
+                    speech: self.utterance(&msg, SpeechPriority::Normal, "explain_mech"),
+                    ui_status: msg,
+                    control_action: None,
+                };
+            }
+            IntentKind::ExplainLocation { zone } => {
+                let msg = self
+                    .knowledge
+                    .explain_zone(zone)
+                    .unwrap_or_else(|| format!("Arena zone: {zone}."));
+                return ProcessTranscriptResult {
+                    envelope: env,
+                    dispatched_plan: None,
+                    dispatched_command_id: None,
+                    use_simulator: self.simulator.active,
+                    speech: self.utterance(&msg, SpeechPriority::Normal, "explain_zone"),
+                    ui_status: msg,
+                    control_action: None,
+                };
+            }
+            IntentKind::QueryLastCommand => {
+                let msg = match self.scheduler.last_command() {
+                    Some(c) => format!("Last command {} -> {}: {:?} ({}).", c.card, c.zone, c.status, c.status_reason),
+                    None => "No commands have been issued in this session yet.".to_string(),
+                };
+                return ProcessTranscriptResult {
+                    envelope: env,
+                    dispatched_plan: None,
+                    dispatched_command_id: None,
+                    use_simulator: self.simulator.active,
+                    speech: self.utterance(&msg, SpeechPriority::Normal, "last_cmd"),
+                    ui_status: msg,
+                    control_action: None,
+                };
+            }
+            IntentKind::QueryHelp => {
+                let sp = EchoResponseEngine::format_help(self.feedback_mode);
+                let ui = sp.as_ref().map(|u| u.text.clone()).unwrap_or_else(|| "Help".to_string());
+                return ProcessTranscriptResult {
+                    envelope: env,
+                    dispatched_plan: None,
+                    dispatched_command_id: None,
+                    use_simulator: self.simulator.active,
+                    speech: sp,
+                    ui_status: ui,
+                    control_action: None,
+                };
+            }
+            IntentKind::ClarificationNeeded { prompt, .. } => {
+                return ProcessTranscriptResult {
+                    envelope: env.clone(),
+                    dispatched_plan: None,
+                    dispatched_command_id: None,
+                    use_simulator: self.simulator.active,
+                    speech: self.utterance(prompt, SpeechPriority::Normal, "clarify"),
+                    ui_status: prompt.clone(),
+                    control_action: None,
+                };
+            }
+            IntentKind::Ignore { reason } => {
+                return ProcessTranscriptResult {
+                    envelope: env.clone(),
+                    dispatched_plan: None,
+                    dispatched_command_id: None,
+                    use_simulator: self.simulator.active,
+                    speech: None,
+                    ui_status: format!("Ignored: {reason}"),
+                    control_action: None,
+                };
+            }
+            IntentKind::PlayCard { card, zone, confidence } => {
+                let rec = CommandRecord {
+                    command_id: env.command_id,
+                    session_id: env.session_id,
+                    created_at_ms: now_ms,
+                    speech_onset_ms,
+                    speech_endpoint_ms,
+                    recognition_ms,
+                    intent_ms,
+                    raw_transcript: env.raw_transcript.clone(),
+                    card: card.clone(),
+                    zone: zone.clone(),
+                    confidence: *confidence,
+                    status: ActionStatus::Interpreted,
+                    status_reason: "Interpreted".to_string(),
+                    plan: None,
+                    submitted_at_ms: 0,
+                    completed_at_ms: 0,
+                    verified_at_ms: 0,
+                    gesture_dispatched: false,
+                };
+                if let Err(err) = self.scheduler.enqueue(rec) {
+                    return ProcessTranscriptResult {
+                        envelope: env,
+                        dispatched_plan: None,
+                        dispatched_command_id: None,
+                        use_simulator: self.simulator.active,
+                        speech: self.utterance(&err, SpeechPriority::Urgent, "queue_full"),
+                        ui_status: err,
+                        control_action: None,
+                    };
+                }
+            }
+            IntentKind::SequentialPlay { steps, confidence } => {
+                for (i, step) in steps.iter().enumerate() {
+                    let sub_id = if i == 0 {
+                        env.command_id
+                    } else {
+                        let id = self.next_command_id;
+                        self.next_command_id = self.next_command_id.saturating_add(1);
+                        id
+                    };
+                    let rec = CommandRecord {
+                        command_id: sub_id,
+                        session_id: env.session_id,
+                        created_at_ms: now_ms,
+                        speech_onset_ms,
+                        speech_endpoint_ms,
+                        recognition_ms,
+                        intent_ms,
+                        raw_transcript: env.raw_transcript.clone(),
+                        card: step.card.clone(),
+                        zone: step.zone.clone().unwrap_or_else(|| "center".to_string()),
+                        confidence: *confidence,
+                        status: ActionStatus::Interpreted,
+                        status_reason: format!("Sequential step {}/{}", i + 1, steps.len()),
+                        plan: None,
+                        submitted_at_ms: 0,
+                        completed_at_ms: 0,
+                        verified_at_ms: 0,
+                        gesture_dispatched: false,
+                    };
+                    if let Err(err) = self.scheduler.enqueue(rec) {
+                        return ProcessTranscriptResult {
+                            envelope: env,
+                            dispatched_plan: None,
+                            dispatched_command_id: None,
+                            use_simulator: self.simulator.active,
+                            speech: self.utterance(&err, SpeechPriority::Urgent, "queue_full"),
+                            ui_status: err,
+                            control_action: None,
+                        };
+                    }
+                }
+            }
+        }
+
+        // Immediately try validating & dispatching head of queue
+        let tick = self.tick_queue(now_ms);
+        ProcessTranscriptResult {
+            envelope: env,
+            dispatched_plan: tick.dispatched_plan,
+            dispatched_command_id: tick.dispatched_command_id,
+            use_simulator: tick.use_simulator,
+            speech: tick.speech,
+            ui_status: tick.ui_status.unwrap_or_else(|| "Queued".to_string()),
+            control_action: None,
+        }
+    }
+
+    pub fn tick_queue(&mut self, now_ms: u64) -> TickQueueResult {
+        if self.simulator.active {
+            let sid = self.session.current_session_id();
+            self.simulator.tick(sid, now_ms, &mut self.vision, &self.knowledge);
+        }
+
+        let sid = self.session.current_session_id();
+        self.scheduler.expire_stale(sid, now_ms);
+
+        // 1. If an action is actively executing, evaluate post-action verification
+        let mut verified_update: Option<CommandRecord> = None;
+        let mut verified_speech: Option<SpokenUtterance> = None;
+        let mut verified_ui: Option<String> = None;
+
+        if let Some(mut active) = self.scheduler.active().cloned() {
+            let check = evaluate_verification(&active, self.vision.current_state(), None, now_ms);
+            if apply_verification_status(&mut active, check, now_ms) {
+                self.record_telemetry(&active);
+                let msg = active.status_reason.clone();
+                let prio = if active.status == ActionStatus::Verified {
+                    SpeechPriority::Normal
+                } else {
+                    SpeechPriority::Urgent
+                };
+                verified_speech = self.utterance(&msg, prio, "verify_done");
+                verified_ui = Some(msg);
+                self.scheduler.finish_active(active.clone());
+                verified_update = Some(active);
+            } else {
+                // Still executing / waiting for visual confirmation
+                return TickQueueResult {
+                    dispatched_plan: None,
+                    dispatched_command_id: None,
+                    use_simulator: self.simulator.active,
+                    verified_update: None,
+                    speech: None,
+                    ui_status: Some(format!("Verifying {}...", active.card)),
+                };
+            }
+        }
+
+        // 2. Try validating & dispatching next queued command
+        if let Some(head) = self.scheduler.peek_head().cloned() {
+            let state = self.vision.current_state().clone();
+            match validate_play_step(
+                &self.session,
+                head.session_id,
+                &head.card,
+                &head.zone,
+                head.confidence,
+                &state,
+                self.geometry,
+                &self.knowledge,
+                now_ms,
+            ) {
+                ValidationOutcome::Ready(plan) => {
+                    let mut cmd = self.scheduler.pop_head().unwrap();
+                    cmd.status = ActionStatus::Executing;
+                    cmd.status_reason = format!("Playing {} -> {}", plan.card, plan.zone);
+                    cmd.plan = Some(plan.clone());
+                    cmd.submitted_at_ms = now_ms;
+
+                    if self.simulator.active {
+                        let sim_res = self.simulator.execute_play(
+                            plan.slot_index,
+                            &plan.card,
+                            &plan.zone,
+                            plan.expected_cost,
+                            sid,
+                            now_ms,
+                            &mut self.vision,
+                            &self.knowledge,
+                        );
+                        cmd.completed_at_ms = now_ms;
+                        cmd.gesture_dispatched = sim_res.is_ok();
+                        let check = evaluate_verification(
+                            &cmd,
+                            self.vision.current_state(),
+                            Some(sim_res.is_ok()),
+                            now_ms,
+                        );
+                        apply_verification_status(&mut cmd, check, now_ms);
+                        self.record_telemetry(&cmd);
+                        let msg = cmd.status_reason.clone();
+                        self.scheduler.finish_active(cmd.clone());
+                        return TickQueueResult {
+                            dispatched_plan: Some(plan),
+                            dispatched_command_id: Some(cmd.command_id),
+                            use_simulator: true,
+                            verified_update: Some(cmd),
+                            speech: self.utterance(&msg, SpeechPriority::Normal, "sim_play"),
+                            ui_status: Some(msg),
+                        };
+                    } else {
+                        let msg = format!("Executing {} -> {}", plan.card, plan.zone);
+                        let cmd_id = cmd.command_id;
+                        self.scheduler.set_active(cmd);
+                        return TickQueueResult {
+                            dispatched_plan: Some(plan),
+                            dispatched_command_id: Some(cmd_id),
+                            use_simulator: false,
+                            verified_update,
+                            speech: verified_speech,
+                            ui_status: Some(msg),
+                        };
+                    }
+                }
+                ValidationOutcome::WaitInQueue { reason } => {
+                    return TickQueueResult {
+                        dispatched_plan: None,
+                        dispatched_command_id: None,
+                        use_simulator: self.simulator.active,
+                        verified_update,
+                        speech: verified_speech.or_else(|| {
+                            self.utterance(&reason, SpeechPriority::Info, "wait_queue")
+                        }),
+                        ui_status: verified_ui.or(Some(reason)),
+                    };
+                }
+                ValidationOutcome::Rejected { reason, spoken_prompt } => {
+                    let mut cmd = self.scheduler.pop_head().unwrap();
+                    cmd.status = ActionStatus::Failed;
+                    cmd.status_reason = reason.clone();
+                    cmd.verified_at_ms = now_ms;
+                    self.scheduler.finish_active(cmd.clone());
+                    let sp = if spoken_prompt.is_empty() {
+                        None
+                    } else {
+                        self.utterance(&spoken_prompt, SpeechPriority::Urgent, "reject")
+                    };
+                    return TickQueueResult {
+                        dispatched_plan: None,
+                        dispatched_command_id: None,
+                        use_simulator: self.simulator.active,
+                        verified_update: Some(cmd),
+                        speech: sp,
+                        ui_status: Some(reason),
+                    };
+                }
+            }
+        }
+
+        TickQueueResult {
+            dispatched_plan: None,
+            dispatched_command_id: None,
+            use_simulator: self.simulator.active,
+            verified_update,
+            speech: verified_speech,
+            ui_status: verified_ui,
+        }
+    }
+
+    pub fn report_gesture_result(
+        &mut self,
+        command_id: u64,
+        dispatched_ok: bool,
+        now_ms: u64,
+    ) -> Option<CommandRecord> {
+        let mut active = self.scheduler.active()?.clone();
+        if active.command_id != command_id {
+            return None;
+        }
+        active.gesture_dispatched = dispatched_ok;
+        active.completed_at_ms = now_ms;
+        if !dispatched_ok {
+            active.status = ActionStatus::Failed;
+            active.status_reason = "Accessibility gesture cancelled (screen touched)".to_string();
+            active.verified_at_ms = now_ms;
+            self.record_telemetry(&active);
+            self.scheduler.finish_active(active.clone());
+            return Some(active);
+        }
+        if let Some(slot) = &active.plan {
+            self.vision.set_last_played(slot.card.clone(), slot.expected_cost);
+        }
+        self.scheduler.set_active(active.clone());
+        Some(active)
+    }
+
+    pub fn start_simulator(&mut self, deck: &[String], elixir: f32, phase: BattlePhase, now_ms: u64) -> SimulatorSnapshot {
+        self.simulator.start(deck, elixir, phase, now_ms);
+        let sid = self.session.current_session_id();
+        self.simulator.tick(sid, now_ms, &mut self.vision, &self.knowledge);
+        self.simulator.snapshot()
+    }
+
+    pub fn stop_simulator(&mut self) {
+        self.simulator.stop();
+        let sid = self.session.current_session_id();
+        self.vision.reset_for_session(sid);
+        self.scheduler.invalidate_session(sid);
+    }
+
+    fn record_telemetry(&mut self, rec: &CommandRecord) {
+        self.telemetry.record_command(LatencyBreakdown {
+            command_id: rec.command_id,
+            speech_onset_ms: rec.speech_onset_ms,
+            speech_endpoint_ms: rec.speech_endpoint_ms,
+            recognition_ms: rec.recognition_ms,
+            intent_ms: rec.intent_ms,
+            validation_ms: 1,
+            action_submitted_ms: rec.submitted_at_ms,
+            action_complete_ms: rec.completed_at_ms,
+            verification_complete_ms: rec.verified_at_ms,
+        });
+    }
+
+    fn utterance(&self, text: &str, priority: SpeechPriority, dedupe: &str) -> Option<SpokenUtterance> {
+        if self.feedback_mode == FeedbackModePref::Silent {
+            return None;
+        }
+        if self.feedback_mode == FeedbackModePref::Minimal && priority == SpeechPriority::Info {
+            return None;
+        }
+        Some(SpokenUtterance {
+            text: text.to_string(),
+            priority,
+            dedupe_key: dedupe.to_string(),
+            ttl_ms: 4500,
+        })
+    }
+
     pub fn health(&self) -> EngineHealth {
         EngineHealth {
             core_version: CORE_VERSION,
             session: self.session.snapshot(),
             audio_capture_allowed: self.session.is_audio_capture_allowed(),
             vision_ready: self.vision.is_ready(),
+            simulator_active: self.simulator.active,
             telemetry: self.telemetry.summary(),
             knowledge_cards: self.knowledge.all_card_names().len(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::session::{CLASH_ROYALE_PACKAGE, ZEPHYRUS_PACKAGE};
+
+    fn full_perms() -> PermissionSnapshot {
+        PermissionSnapshot {
+            microphone: true,
+            overlay: true,
+            accessibility: true,
+            projection_consent: true,
+            notifications: true,
+        }
+    }
+
+    #[test]
+    fn sequential_scenario_preserves_order_tracks_elixir_and_verifies() {
+        let mut engine = ZephyrusEngine::new(100);
+        engine.set_permissions(full_perms(), 110);
+        engine.on_foreground_package(ZEPHYRUS_PACKAGE, 120);
+        engine.session.set_practice_mode(true, 130);
+
+        let deck = vec![
+            "Valkyrie".into(), "Fireball".into(), "Knight".into(), "Giant".into(),
+            "Archers".into(), "Arrows".into(), "Musketeer".into(), "Mini P.E.K.K.A".into(),
+        ];
+        // Start with 7 elixir -> Valkyrie (4) plays immediately, Fireball (4) waits until 1 elixir regenerates!
+        engine.start_simulator(&deck, 7.0, BattlePhase::Normal1x, 1000);
+
+        let res = engine.handle_spoken_transcript(
+            "Drop Valkyrie in the middle, then Fireball the right bridge.",
+            &deck,
+            700,
+            980,
+            25,
+            1000,
+        );
+        assert!(res.dispatched_plan.is_some());
+        assert_eq!(res.dispatched_plan.unwrap().card, "Valkyrie");
+        assert_eq!(engine.simulator.play_log.len(), 1);
+        assert_eq!(engine.simulator.pending_or_queued_count(&engine.scheduler), 1);
+
+        // 1 second later -> ~3.35 elixir -> Fireball (4) still waits
+        let mid = engine.tick_queue(2000);
+        assert!(mid.dispatched_plan.is_none());
+
+        // 3 seconds later -> >4 elixir -> Fireball executes & verifies automatically in order
+        let done = engine.tick_queue(4000);
+        assert!(done.dispatched_plan.is_some());
+        assert_eq!(done.dispatched_plan.unwrap().card, "Fireball");
+        assert_eq!(engine.simulator.play_log.len(), 2);
+        assert_eq!(engine.simulator.play_log[0].card, "Valkyrie");
+        assert_eq!(engine.simulator.play_log[1].card, "Fireball");
+    }
+
+    #[test]
+    fn cancellation_and_session_exit_reject_pending_work() {
+        let mut engine = ZephyrusEngine::new(100);
+        engine.set_permissions(full_perms(), 110);
+        engine.set_master_toggle(true, 120);
+        engine.on_foreground_package(CLASH_ROYALE_PACKAGE, 200);
+
+        let deck = vec!["Knight".into(), "Fireball".into(), "Valkyrie".into(), "Giant".into()];
+        engine.start_simulator(&deck, 2.0, BattlePhase::Normal1x, 210);
+        let _ = engine.handle_spoken_transcript("Play Giant on the left", &deck, 150, 200, 20, 220);
+        assert_eq!(engine.scheduler.pending_list().len(), 1);
+
+        // Cancel clears pending
+        let cancel = engine.handle_spoken_transcript("Cancel", &deck, 250, 280, 10, 300);
+        assert!(cancel.ui_status.contains("cancelled"));
+        assert_eq!(engine.scheduler.pending_list().len(), 0);
+
+        // Stale session invalidation
+        let _ = engine.handle_spoken_transcript("Play Giant on the left", &deck, 310, 340, 10, 350);
+        assert_eq!(engine.scheduler.pending_list().len(), 1);
+        engine.on_foreground_package("com.android.launcher", 400);
+        assert_eq!(engine.scheduler.pending_list().len(), 0);
+    }
+}
+
+impl PracticeSimulator {
+    #[cfg(test)]
+    fn pending_or_queued_count(&self, sched: &CommandScheduler) -> usize {
+        sched.pending_list().len()
     }
 }

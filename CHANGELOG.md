@@ -2,18 +2,18 @@
 
 All notable engineering phases for **ZEPHYRUS** (`com.zephyrus.controller`) are documented here.
 
+## Phase 6 — Command Orchestration & Outcome Verification
+- Implemented Rust `validator.rs` (session eligibility, confidence gating, card-in-hand, elixir reliability/affordability, observation freshness, spatial legality), `scheduler.rs` (ordered bounded FIFO, TTL expiry, cancellation, session invalidation), `verify.rs` (post-action observable verification via simulator ack, hand slot cycling, and elixir delta without blind retries), and `simulator.rs` (deterministic 4-card hand + 4-card cycle queue + 1x/2x/3x elixir regeneration).
+- Wired Kotlin `CommandRouter` directly to Rust orchestration, supporting both live Accessibility gesture execution (`TAP_TAP` and `DRAG_DROP`) and local Practice Arena execution with monotonic latency telemetry.
+
 ## Phase 5 — Vision & Game-State Intelligence
-- Exported and quantized the 103-class card classifier to `card_classifier.onnx` (`1,629,630` bytes INT8, `32/32` Top-1 parity with PyTorch baseline) and removed `card_classifier.ptl` (`6.41 MB`).
-- Implemented `c_shim/ort_bridge.c` (`ORT_API_VERSION 17`) in Rust (`vision.rs`) binding directly to the shared `libonnxruntime.so` bundled with `sherpa-onnx`.
-- Implemented Rust `spatial.rs` (multi-aspect geometry + display inset calibration + card-type zone validation), `delta.rs` (selective ROI change detection), `elixir.rs` (0–10 pip live elixir estimator with occlusion detection), and `game_state.rs` (unified immutable snapshot).
-- Updated `HandDetector` to reuse a single `IntArray` frame buffer with zero per-frame bitmap copies.
-- Documented in [VISION_PIPELINE.md](VISION_PIPELINE.md).
+- Exported and quantized `card_classifier.onnx` (`1,629,630` B INT8), implemented `c_shim/ort_bridge.c` (`ORT_API_VERSION 17`) in Rust `vision.rs`, and built `spatial.rs`, `delta.rs`, `elixir.rs`, and `game_state.rs`.
 
 ## Phase 4 — Offline Bidirectional Voice Pipeline
 - Implemented Rust NLU (`aliases.rs`, `knowledge.rs`, `intent.rs`, `response.rs`), streaming Zipformer (`20M int8`) + `silero_vad.int8.onnx`, and `EchoSpeechManager` offline TTS with echo gating.
 
 ## Phase 3 — Game-Scoped Lifecycle Controller
-- Implemented `SentinelController` backed by Rust `SessionManager` (`LIFECYCLE.md`) with 9 states, screen lock/emergency stop, DataStore settings, and Tap-Tap / Drag-Drop Accessibility execution.
+- Implemented `SentinelController` backed by Rust `SessionManager` (`LIFECYCLE.md`) with 9 states, screen lock/emergency stop, and DataStore settings.
 
 ## Phase 2 — Rust Native Foundation
 - Created `rust/zephyrus-core` (`error`, `session`, `telemetry`, `engine`, `jni_bridge`) with NDK builds for `arm64-v8a` and `x86_64`.

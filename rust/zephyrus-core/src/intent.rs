@@ -321,7 +321,7 @@ impl IntentParser {
                             confidence,
                         });
                     }
-                    SinglePlayParse::NeedsLocation { card, confidence: _ } => {
+                    SinglePlayParse::NeedsLocation { card } => {
                         return IntentKind::ClarificationNeeded {
                             reason: "Missing placement zone".to_string(),
                             prompt: format!("Where should I place {card}?"),
@@ -350,7 +350,7 @@ impl IntentParser {
                 zone,
                 confidence,
             },
-            SinglePlayParse::NeedsLocation { card, .. } => IntentKind::ClarificationNeeded {
+            SinglePlayParse::NeedsLocation { card } => IntentKind::ClarificationNeeded {
                 reason: "Ambiguous placement".to_string(),
                 prompt: format!("Where should I place {card}? Say left, right, center, or behind king."),
                 candidate_card: Some(card),
@@ -412,9 +412,9 @@ impl IntentParser {
         // Never guess location for heavy cards (5+ elixir) or ambiguous placements
         let cost = kb.get_card(&card).map(|c| c.elixir).unwrap_or(4);
         if cost >= 5 {
-            SinglePlayParse::NeedsLocation { card, confidence: conf }
+            SinglePlayParse::NeedsLocation { card }
         } else {
-            SinglePlayParse::NeedsLocation { card, confidence: conf }
+            SinglePlayParse::NeedsLocation { card }
         }
     }
 
@@ -551,7 +551,6 @@ enum SinglePlayParse {
     },
     NeedsLocation {
         card: String,
-        confidence: f32,
     },
     Unmatched,
 }

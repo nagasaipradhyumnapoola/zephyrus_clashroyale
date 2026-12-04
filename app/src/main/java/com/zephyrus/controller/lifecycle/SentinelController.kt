@@ -262,6 +262,9 @@ object SentinelController {
             mainHandler.postDelayed({
                 if (ZephyrusNative.isAudioAllowed()) {
                     SpeechService.instance?.let { readySvc ->
+                        readySvc.onRecognitionEvent = { ev ->
+                            CommandRouter.handleRecognitionEvent(ev)
+                        }
                         readySvc.onTranscript = { text, latencyMs ->
                             CommandRouter.handleTranscript(text, latencyMs)
                         }
@@ -272,6 +275,9 @@ object SentinelController {
                 }
             }, 600)
         } else {
+            svc.onRecognitionEvent = { ev ->
+                CommandRouter.handleRecognitionEvent(ev)
+            }
             svc.onTranscript = { text, latencyMs ->
                 CommandRouter.handleTranscript(text, latencyMs)
             }

@@ -8,9 +8,13 @@ pub mod intent;
 pub mod jni_bridge;
 pub mod knowledge;
 pub mod response;
+pub mod scheduler;
 pub mod session;
+pub mod simulator;
 pub mod spatial;
 pub mod telemetry;
+pub mod validator;
+pub mod verify;
 pub mod vision;
 
 pub use engine::ZephyrusEngine;
@@ -19,8 +23,11 @@ pub use game_state::{GameStateSnapshot, HandSlotState};
 pub use intent::{FeedbackModePref, IntentEnvelope, IntentKind, IntentParser, PlayStep};
 pub use knowledge::KnowledgeBase;
 pub use response::{EchoResponseEngine, SpeechPriority, SpokenUtterance};
+pub use scheduler::{ActionStatus, CommandRecord, CommandScheduler};
 pub use session::{LifecycleState, PermissionSnapshot, SessionSnapshot};
+pub use simulator::{PracticeSimulator, SimulatorSnapshot};
 pub use spatial::{CalibratedRois, ScreenGeometry, ScreenPoint, ZoneResolution};
 pub use telemetry::{LatencyBreakdown, LatencyMetrics, PipelineStage};
+pub use validator::{ValidatedActionPlan, ValidationOutcome};
 
-pub const CORE_VERSION: &str = "0.5.0-rust";
+pub const CORE_VERSION: &str = "0.6.0-rust";

@@ -174,6 +174,45 @@ object ZephyrusNative {
 
     fun getGameStateJson(): String = if (isLoaded) nativeGetGameStateJson() else "{}"
 
+    fun handleTranscriptJson(
+        transcript: String,
+        deckCards: List<String>,
+        speechOnsetMs: Long,
+        speechEndpointMs: Long,
+        recognitionMs: Long,
+        nowMs: Long = SystemClock.elapsedRealtime()
+    ): String = if (isLoaded) {
+        nativeHandleTranscript(
+            transcript, gson.toJson(deckCards), speechOnsetMs, speechEndpointMs, recognitionMs, nowMs
+        )
+    } else {
+        "{}"
+    }
+
+    fun tickQueueJson(nowMs: Long = SystemClock.elapsedRealtime()): String =
+        if (isLoaded) nativeTickQueue(nowMs) else "{}"
+
+    fun reportGestureResultJson(
+        commandId: Long,
+        dispatchedOk: Boolean,
+        nowMs: Long = SystemClock.elapsedRealtime()
+    ): String = if (isLoaded) nativeReportGestureResult(commandId, dispatchedOk, nowMs) else "null"
+
+    fun startSimulatorJson(
+        deckCards: List<String>,
+        initialElixir: Int = 7,
+        phase: String = "NORMAL_1X",
+        nowMs: Long = SystemClock.elapsedRealtime()
+    ): String = if (isLoaded) nativeStartSimulator(gson.toJson(deckCards), initialElixir, phase, nowMs) else "{}"
+
+    fun stopSimulator() {
+        if (isLoaded) nativeStopSimulator()
+    }
+
+    fun getSimulatorSnapshotJson(): String = if (isLoaded) nativeGetSimulatorSnapshotJson() else "{}"
+
+    fun getPendingQueueJson(): String = if (isLoaded) nativeGetPendingQueueJson() else "[]"
+
     fun getHealthJson(): String = if (isLoaded) nativeGetHealthJson() else "{}"
 
     @JvmStatic private external fun nativeInit(nowMs: Long): String
@@ -216,5 +255,28 @@ object ZephyrusNative {
     ): String
     @JvmStatic private external fun nativeResolveZoneJson(zoneId: String, cardName: String): String
     @JvmStatic private external fun nativeGetGameStateJson(): String
+    @JvmStatic private external fun nativeHandleTranscript(
+        transcript: String,
+        deckJson: String,
+        speechOnsetMs: Long,
+        speechEndpointMs: Long,
+        recognitionMs: Long,
+        nowMs: Long
+    ): String
+    @JvmStatic private external fun nativeTickQueue(nowMs: Long): String
+    @JvmStatic private external fun nativeReportGestureResult(
+        commandId: Long,
+        dispatchedOk: Boolean,
+        nowMs: Long
+    ): String
+    @JvmStatic private external fun nativeStartSimulator(
+        deckJson: String,
+        initialElixir: Int,
+        phase: String,
+        nowMs: Long
+    ): String
+    @JvmStatic private external fun nativeStopSimulator()
+    @JvmStatic private external fun nativeGetSimulatorSnapshotJson(): String
+    @JvmStatic private external fun nativeGetPendingQueueJson(): String
     @JvmStatic private external fun nativeGetHealthJson(): String
 }

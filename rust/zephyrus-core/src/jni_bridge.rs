@@ -442,6 +442,120 @@ fn bytemuck_cast_i32_to_u32(slice: &[i32]) -> &[u32] {
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_nativeHandleTranscript(
+    mut env: JNIEnv,
+    _class: JClass,
+    transcript: JString,
+    deck_json: JString,
+    speech_onset_ms: jlong,
+    speech_endpoint_ms: jlong,
+    recognition_ms: jlong,
+    now_ms: jlong,
+) -> jstring {
+    let raw = read_jstring(&mut env, transcript);
+    let deck_raw = read_jstring(&mut env, deck_json);
+    let deck_cards: Vec<String> = serde_json::from_str(&deck_raw).unwrap_or_default();
+    let json = with_engine(now_ms.max(0) as u64, |engine| {
+        let out = engine.handle_spoken_transcript(
+            &raw,
+            &deck_cards,
+            speech_onset_ms.max(0) as u64,
+            speech_endpoint_ms.max(0) as u64,
+            recognition_ms.max(0) as u64,
+            now_ms.max(0) as u64,
+        );
+        serde_json::to_string(&out).unwrap_or_else(|_| "{}".to_string())
+    });
+    to_jstring(&mut env, &json)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_nativeTickQueue(
+    mut env: JNIEnv,
+    _class: JClass,
+    now_ms: jlong,
+) -> jstring {
+    let json = with_engine(now_ms.max(0) as u64, |engine| {
+        let out = engine.tick_queue(now_ms.max(0) as u64);
+        serde_json::to_string(&out).unwrap_or_else(|_| "{}".to_string())
+    });
+    to_jstring(&mut env, &json)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_nativeReportGestureResult(
+    mut env: JNIEnv,
+    _class: JClass,
+    command_id: jlong,
+    dispatched_ok: jboolean,
+    now_ms: jlong,
+) -> jstring {
+    let json = with_engine(now_ms.max(0) as u64, |engine| {
+        let out = engine.report_gesture_result(
+            command_id.max(0) as u64,
+            dispatched_ok == JNI_TRUE,
+            now_ms.max(0) as u64,
+        );
+        serde_json::to_string(&out).unwrap_or_else(|_| "null".to_string())
+    });
+    to_jstring(&mut env, &json)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_nativeStartSimulator(
+    mut env: JNIEnv,
+    _class: JClass,
+    deck_json: JString,
+    initial_elixir: jint,
+    phase_str: JString,
+    now_ms: jlong,
+) -> jstring {
+    let deck_raw = read_jstring(&mut env, deck_json);
+    let phase_raw = read_jstring(&mut env, phase_str);
+    let deck: Vec<String> = serde_json::from_str(&deck_raw).unwrap_or_default();
+    let phase = match phase_raw.as_str() {
+        "DOUBLE" | "DOUBLE_2X" => BattlePhase::Double2x,
+        "TRIPLE" | "TRIPLE_3X" => BattlePhase::Triple3x,
+        _ => BattlePhase::Normal1x,
+    };
+    let json = with_engine(now_ms.max(0) as u64, |engine| {
+        let snap = engine.start_simulator(&deck, initial_elixir as f32, phase, now_ms.max(0) as u64);
+        serde_json::to_string(&snap).unwrap_or_else(|_| "{}".to_string())
+    });
+    to_jstring(&mut env, &json)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_nativeStopSimulator(
+    _env: JNIEnv,
+    _class: JClass,
+) {
+    with_engine(0, |engine| engine.stop_simulator());
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_nativeGetSimulatorSnapshotJson(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    let json = with_engine(0, |engine| {
+        serde_json::to_string(&engine.simulator.snapshot()).unwrap_or_else(|_| "{}".to_string())
+    });
+    to_jstring(&mut env, &json)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_nativeGetPendingQueueJson(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    let json = with_engine(0, |engine| {
+        serde_json::to_string(&engine.scheduler.pending_list()).unwrap_or_else(|_| "[]".to_string())
+    });
+    to_jstring(&mut env, &json)
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_nativeGetHealthJson(
     mut env: JNIEnv,
     _class: JClass,
