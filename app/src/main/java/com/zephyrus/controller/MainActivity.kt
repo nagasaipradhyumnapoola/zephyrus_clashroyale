@@ -21,6 +21,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.zephyrus.controller.capture.ScreenCaptureService
+import com.zephyrus.controller.data.SettingsRepository
 import com.zephyrus.controller.deck.DeckManager
 import com.zephyrus.controller.detection.CardClassifier
 import com.zephyrus.controller.detection.HandDetector
@@ -30,9 +31,14 @@ import com.zephyrus.controller.overlay.OverlayManager
 import com.zephyrus.controller.speech.EchoPriority
 import com.zephyrus.controller.speech.EchoSpeechManager
 import com.zephyrus.controller.speech.SpeechService
-import com.zephyrus.controller.ui.screens.ZephyrusPhase1Screen
+import com.zephyrus.controller.ui.ZephyrusAppShell
 import com.zephyrus.controller.ui.theme.ZephyrusTheme
 import com.zephyrus.controller.util.Coordinates
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -60,11 +66,25 @@ class MainActivity : ComponentActivity() {
 
     private var overlayManager: OverlayManager? = null
     private lateinit var mediaProjectionLauncher: ActivityResultLauncher<Intent>
+    private lateinit var settingsRepo: SettingsRepository
+    private val appScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+
+        settingsRepo = SettingsRepository(applicationContext)
+        appScope.launch {
+            settingsRepo.settingsFlow.collect { s ->
+                EchoSpeechManager.updateSettings(s)
+                com.zephyrus.controller.command.CommandRouter.gestureMode = s.gestureMode
+                SpeechService.vadThreshold = s.micSensitivity
+            }
+        }
+        com.zephyrus.controller.command.CommandRouter.onFeedbackModeVoiceChange = { mode ->
+            appScope.launch { settingsRepo.setFeedbackMode(mode) }
+        }
 
         SentinelController.init(this)
         EchoSpeechManager.init(this)
@@ -117,7 +137,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             ZephyrusTheme {
-                ZephyrusPhase1Screen(activity = this)
+                ZephyrusAppShell(activity = this, settingsRepo = settingsRepo)
             }
         }
     }
@@ -261,5 +281,6 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
         overlayManager?.hide()
         HandDetector.stopScanning()
+        appScope.cancel()
     }
 }

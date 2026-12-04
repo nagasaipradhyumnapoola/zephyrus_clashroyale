@@ -1,6 +1,6 @@
 # ZEPHYRUS Implementation Status
 
-Last updated: Phase 6 (Command Orchestration & Verification)
+Last updated: Phase 7 (Complete Production UI & Floating HUD)
 
 | Phase | Scope | Status | Verification Evidence |
 |---|---|---|---|
@@ -10,8 +10,8 @@ Last updated: Phase 6 (Command Orchestration & Verification)
 | **Phase 3** | Game-scoped lifecycle controller (`Sentinel`, `Session`, `Guardian`), 9-state FSM | **Completed** | Rust tests + `:app:assembleDebug` verification |
 | **Phase 4** | Bidirectional offline voice (streaming Zipformer/Silero VAD + Rust NLU + offline Android TTS + echo gate) | **Completed** | Rust NLU tests + streaming `OnlineRecognizer` + `EchoSpeechManager` |
 | **Phase 5** | Vision & game-state intelligence (ONNX Runtime classifier, delta ROI, live elixir, spatial calibration, knowledge) | **Completed** | `card_classifier.onnx` (`1.63 MB` INT8, 32/32 parity); `ort_bridge.c` + Rust vision/elixir/spatial |
-| **Phase 6** | Command orchestration, validation, sequential scheduling, simulator & outcome verification | **Completed** | Rust `validator`, `scheduler`, `verify`, `simulator` unit tests + unified Kotlin `CommandRouter` + `:app:assembleDebug` |
-| **Phase 7** | Complete Jetpack Compose UI (8 screens) & compact/expanded floating HUD | **In Progress** | — |
-| **Phase 8** | APK size (<80 MB) & runtime performance optimization | Pending | — |
+| **Phase 6** | Command orchestration, validation, sequential scheduling, simulator & outcome verification | **Completed** | Rust `validator`, `scheduler`, `verify`, `simulator` unit tests + unified `CommandRouter` |
+| **Phase 7** | Complete Jetpack Compose UI (8 screens) & compact/expanded floating HUD | **Completed** | All 8 screens (`Home`, `Setup`, `Practice`, `Voice`, `Deck`, `Performance`, `Settings`, `Diagnostics`) + compact/expanded draggable HUD + `:app:assembleDebug` |
+| **Phase 8** | APK size (<80 MB) & runtime performance optimization | **In Progress** | — |
 | **Phase 9** | Integration, emulator, simulator, privacy & regression QA | Pending | — |
 | **Phase 10** | Full documentation suite, benchmarks, screenshots, signed release APK & GitHub Release | Pending | — |
