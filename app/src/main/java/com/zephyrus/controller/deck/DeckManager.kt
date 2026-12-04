@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.AssetManager
 import android.net.Uri
 import android.util.Log
+import androidx.compose.runtime.Immutable
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.zephyrus.controller.command.CommandRouter
@@ -17,6 +18,8 @@ object DeckManager {
     private const val PREF_DECK_IDS = "deck_card_ids"
     const val DECK_HOTWORDS_FILE = "deck_hotwords.txt"
 
+    /** Immutable Clash Royale card metadata loaded from bundled offline catalog. */
+    @Immutable
     data class CardInfo(
         val id: Long,
         val name: String,

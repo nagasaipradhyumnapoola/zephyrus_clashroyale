@@ -10,6 +10,7 @@ static OrtSession* g_session = NULL;
 static OrtMemoryInfo* g_mem_info = NULL;
 
 typedef const OrtApiBase* (*OrtGetApiBaseFn)(void);
+void zephyrus_ort_release(void);
 
 int32_t zephyrus_ort_init(const char* model_path) {
     if (model_path == NULL) return -1;
@@ -19,17 +20,27 @@ int32_t zephyrus_ort_init(const char* model_path) {
     if (g_ort_dl == NULL) return -2;
 
     OrtGetApiBaseFn get_base = (OrtGetApiBaseFn)dlsym(g_ort_dl, "OrtGetApiBase");
-    if (get_base == NULL) return -3;
+    if (get_base == NULL) {
+        zephyrus_ort_release();
+        return -3;
+    }
 
     const OrtApiBase* base = get_base();
-    if (base == NULL) return -4;
+    if (base == NULL) {
+        zephyrus_ort_release();
+        return -4;
+    }
 
     g_ort = base->GetApi(ORT_API_VERSION);
-    if (g_ort == NULL) return -5;
+    if (g_ort == NULL) {
+        zephyrus_ort_release();
+        return -5;
+    }
 
     OrtStatus* st = g_ort->CreateEnv(ORT_LOGGING_LEVEL_ERROR, "zephyrus_vision", &g_env);
     if (st != NULL) {
         g_ort->ReleaseStatus(st);
+        zephyrus_ort_release();
         return -6;
     }
 
@@ -37,6 +48,7 @@ int32_t zephyrus_ort_init(const char* model_path) {
     st = g_ort->CreateSessionOptions(&opts);
     if (st != NULL) {
         g_ort->ReleaseStatus(st);
+        zephyrus_ort_release();
         return -7;
     }
     OrtStatus* s_threads = g_ort->SetIntraOpNumThreads(opts, 2);
@@ -49,12 +61,14 @@ int32_t zephyrus_ort_init(const char* model_path) {
     if (st != NULL) {
         g_ort->ReleaseStatus(st);
         g_session = NULL;
+        zephyrus_ort_release();
         return -8;
     }
 
     st = g_ort->CreateCpuMemoryInfo(OrtArenaAllocator, OrtMemTypeDefault, &g_mem_info);
     if (st != NULL) {
         g_ort->ReleaseStatus(st);
+        zephyrus_ort_release();
         return -9;
     }
 

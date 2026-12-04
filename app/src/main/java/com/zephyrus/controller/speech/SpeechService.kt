@@ -273,15 +273,15 @@ class SpeechService : Service() {
             ),
             endpointConfig = EndpointConfig(
                 rule1 = EndpointRule(false, 1.8f, 0.0f),
-                // Silero's 220 ms end-of-speech gate supplies the required silence evidence.
-                rule2 = EndpointRule(true, 0.12f, 0.0f),
+                // Allow Zipformer's chunk lookahead to flush final tokens after speech ends.
+                rule2 = EndpointRule(true, 0.40f, 0.0f),
                 rule3 = EndpointRule(false, 0.0f, 15.0f),
             ),
             enableEndpoint = true,
             decodingMethod = "modified_beam_search",
             maxActivePaths = 4,
             hotwordsFile = "$filesDir/hotwords.txt",
-            hotwordsScore = 3.0f,
+            hotwordsScore = 1.5f,
         )
     }
 
@@ -293,7 +293,7 @@ class SpeechService : Service() {
         .map { name -> name.replace(".", "").replace("-", " ")
             .replace(Regex("[^A-Za-z0-9 ]"), "").uppercase(Locale.ROOT)
             .replace(Regex("\\s+"), " ").trim().take(64) }
-        .filter { it.isNotEmpty() }.distinct().joinToString("/") { "$it :3.0" }
+        .filter { it.isNotEmpty() }.distinct().joinToString("/") { "$it :1.8" }
 
     internal fun extractModelFiles(context: Context) {
         val assetFiles = listOf(
@@ -406,7 +406,13 @@ class SpeechService : Service() {
             detector.reset()
             val shortBuf = ShortArray(512)
             val floatBuf = FloatArray(512)
+            val preRollCapacity = 16
+            val preRollSlots = Array(preRollCapacity) { FloatArray(shortBuf.size) }
+            val preRollLengths = IntArray(preRollCapacity)
+            var preRollHead = 0
+            var preRollCount = 0
             val timeline = SpeechSampleTimeline(captureStartedMs, SAMPLE_RATE)
+            var inUtterance = false
             var lastPartial = ""
             var echoWasGated = false
             while (isCurrentListening(sessionId, generation)) {
@@ -423,6 +429,9 @@ class SpeechService : Service() {
                     stream = activeStream
                     detector.reset()
                     timeline.resetVad()
+                    preRollHead = 0
+                    preRollCount = 0
+                    inUtterance = false
                     lastPartial = ""
                     isVoiceActivityDetected = false
                     continue
@@ -432,6 +441,9 @@ class SpeechService : Service() {
                         recognizer.reset(activeStream)
                         detector.reset()
                         timeline.resetVad()
+                        preRollHead = 0
+                        preRollCount = 0
+                        inUtterance = false
                     }
                     echoWasGated = true
                     isVoiceActivityDetected = false
@@ -442,6 +454,9 @@ class SpeechService : Service() {
                 if (echoWasGated) {
                     echoWasGated = false
                     timeline.resetVad()
+                    preRollHead = 0
+                    preRollCount = 0
+                    inUtterance = false
                     continue
                 }
                 for (i in 0 until readCount) floatBuf[i] = shortBuf[i] / 32768.0f
@@ -462,7 +477,31 @@ class SpeechService : Service() {
                     break
                 }
                 if (!isCurrentListening(sessionId, generation)) break
-                activeStream.acceptWaveform(samples, SAMPLE_RATE)
+                if (!inUtterance) {
+                    val writeIdx = if (preRollCount == preRollCapacity) {
+                        val oldest = preRollHead
+                        preRollHead = (preRollHead + 1) % preRollCapacity
+                        oldest
+                    } else {
+                        val tail = (preRollHead + preRollCount) % preRollCapacity
+                        preRollCount++
+                        tail
+                    }
+                    System.arraycopy(samples, 0, preRollSlots[writeIdx], 0, readCount)
+                    preRollLengths[writeIdx] = readCount
+                    if (!speechNow) continue
+                    inUtterance = true
+                    while (preRollCount > 0 && isCurrentListening(sessionId, generation)) {
+                        val slot = preRollSlots[preRollHead]
+                        val slotLen = preRollLengths[preRollHead]
+                        preRollHead = (preRollHead + 1) % preRollCapacity
+                        preRollCount--
+                        val chunk = if (slotLen == slot.size) slot else slot.copyOf(slotLen)
+                        activeStream.acceptWaveform(chunk, SAMPLE_RATE)
+                    }
+                } else {
+                    activeStream.acceptWaveform(samples, SAMPLE_RATE)
+                }
                 while (isCurrentListening(sessionId, generation) && recognizer.isReady(activeStream)) {
                     recognizer.decode(activeStream)
                 }
@@ -480,6 +519,9 @@ class SpeechService : Service() {
                 }
                 if (recognizer.isEndpoint(activeStream) && !speechNow) {
                     recognizer.reset(activeStream)
+                    preRollHead = 0
+                    preRollCount = 0
+                    inUtterance = false
                     lastPartial = ""
                     isVoiceActivityDetected = false
                     val doneMs = SystemClock.elapsedRealtime()

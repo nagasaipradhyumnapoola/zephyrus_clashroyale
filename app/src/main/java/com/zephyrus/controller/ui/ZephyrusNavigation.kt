@@ -7,6 +7,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -45,7 +47,11 @@ fun ZephyrusAppShell(activity: MainActivity, settingsRepo: SettingsRepository) {
                     titleContentColor = ZephyrusColors.TextPrimary
                 ),
                 title = {
-                    Text(text = currentRoute.label, style = ZephyrusTypography.Headline)
+                    Text(
+                        text = currentRoute.label,
+                        style = ZephyrusTypography.Headline,
+                        modifier = Modifier.semantics { heading() }
+                    )
                 },
                 actions = {
                     IconButton(onClick = { currentRoute = ZephyrusRoute.PERFORMANCE }) {
@@ -82,13 +88,15 @@ fun ZephyrusAppShell(activity: MainActivity, settingsRepo: SettingsRepository) {
                 containerColor = ZephyrusColors.Surface,
                 tonalElevation = 0.dp
             ) {
-                val items = listOf(
-                    Triple(ZephyrusRoute.HOME, "Home", R.drawable.ic_nav_home),
-                    Triple(ZephyrusRoute.SETUP, "Setup", R.drawable.ic_nav_setup),
-                    Triple(ZephyrusRoute.PRACTICE, "Practice", R.drawable.ic_nav_practice),
-                    Triple(ZephyrusRoute.VOICE, "Voice", R.drawable.ic_nav_voice),
-                    Triple(ZephyrusRoute.DECK, "Deck", R.drawable.ic_nav_deck),
-                )
+                val items = remember {
+                    listOf(
+                        Triple(ZephyrusRoute.HOME, "Home", R.drawable.ic_nav_home),
+                        Triple(ZephyrusRoute.SETUP, "Setup", R.drawable.ic_nav_setup),
+                        Triple(ZephyrusRoute.PRACTICE, "Practice", R.drawable.ic_nav_practice),
+                        Triple(ZephyrusRoute.VOICE, "Voice", R.drawable.ic_nav_voice),
+                        Triple(ZephyrusRoute.DECK, "Deck", R.drawable.ic_nav_deck),
+                    )
+                }
                 items.forEach { (route, label, iconRes) ->
                     NavigationBarItem(
                         modifier = Modifier.testTag("nav_${route.name}"),
@@ -97,7 +105,7 @@ fun ZephyrusAppShell(activity: MainActivity, settingsRepo: SettingsRepository) {
                         icon = {
                             Icon(
                                 painter = painterResource(id = iconRes),
-                                contentDescription = label,
+                                contentDescription = null,
                                 modifier = Modifier.size(22.dp)
                             )
                         },

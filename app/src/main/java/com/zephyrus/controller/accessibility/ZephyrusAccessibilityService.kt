@@ -5,6 +5,7 @@ import android.accessibilityservice.GestureDescription
 import android.graphics.Path
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import com.zephyrus.controller.data.GestureMode
@@ -58,6 +59,11 @@ class ZephyrusAccessibilityService : AccessibilityService() {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
                 val pkg = event.packageName?.toString().orEmpty()
                 if (pkg != currentForegroundPackage) {
+                    val isTypedPracticeIme = SentinelController.snapshot.value.practiceMode &&
+                        !SentinelController.practiceMicActive.value &&
+                        SentinelController.snapshot.value.foregroundPackage == packageName &&
+                        isConfiguredImePackage(pkg)
+                    if (isTypedPracticeIme) return
                     // Unknown, system, IME, and our own windows all end game ownership.
                     currentForegroundPackage = pkg
                     cancelPendingGestures()
@@ -65,6 +71,14 @@ class ZephyrusAccessibilityService : AccessibilityService() {
                 }
             }
         }
+    }
+
+    private fun isConfiguredImePackage(pkg: String): Boolean {
+        if (pkg.isBlank()) return false
+        val defaultIme = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+            ?: return false
+        val imeComponent = android.content.ComponentName.unflattenFromString(defaultIme)
+        return imeComponent?.packageName == pkg
     }
 
     override fun onInterrupt() {

@@ -2,6 +2,7 @@ package com.zephyrus.controller.detection
 
 import android.content.Context
 import android.util.Log
+import androidx.compose.runtime.Immutable
 import com.google.gson.JsonParser
 import com.zephyrus.controller.capture.ScreenCaptureService
 import com.zephyrus.controller.nativecore.ZephyrusNative
@@ -9,6 +10,8 @@ import com.zephyrus.controller.lifecycle.SentinelController
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.*
 
+/** Immutable snapshot of live elixir bar estimation produced by Rust `ElixirEstimator`. */
+@Immutable
 data class ElixirObservation(
     val value: Float = 0f,
     val integerValue: Int = 0,

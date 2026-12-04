@@ -61,8 +61,16 @@ object SentinelController {
     private var onSpeakCallback: ((String, Boolean) -> Unit)? = null
     private var onStopSpeechCallback: (() -> Unit)? = null
     private var pendingSpeechSessionId: Long? = null
+    private val _practiceMicActive = MutableStateFlow(false)
+    val practiceMicActive: StateFlow<Boolean> = _practiceMicActive.asStateFlow()
+
     @Volatile
     private var practiceMicrophoneEnabled = false
+
+    private fun updatePracticeMicState(enabled: Boolean) {
+        practiceMicrophoneEnabled = enabled
+        _practiceMicActive.value = enabled
+    }
 
     private val appOpsListener = AppOpsManager.OnOpChangedListener { _, packageName ->
         val app = appContext
@@ -140,7 +148,7 @@ object SentinelController {
         val ctx = appContext
         if (ctx != null) refreshPermissions(ctx)
         val snap = ZephyrusNative.setMasterToggle(enabled)
-        applySnapshot(snap)
+        applySnapshot(snap, stopCaptureOnDisable = !enabled)
     }
 
     fun setManualPause(paused: Boolean) {
@@ -150,7 +158,7 @@ object SentinelController {
     fun setPracticeMode(enabled: Boolean, enableMicrophone: Boolean = false) {
         val ctx = appContext ?: return
         refreshPermissions(ctx)
-        practiceMicrophoneEnabled = enabled && enableMicrophone
+        updatePracticeMicState(enabled && enableMicrophone)
         if (enabled) {
             ZephyrusNative.onForegroundPackage(ctx.packageName)
         }
@@ -158,7 +166,7 @@ object SentinelController {
     }
 
     fun setPracticeMicrophoneEnabled(enabled: Boolean) {
-        practiceMicrophoneEnabled = enabled && _snapshot.value.practiceMode
+        updatePracticeMicState(enabled && _snapshot.value.practiceMode)
         appContext?.let { refreshPermissions(it) }
     }
 
@@ -216,7 +224,7 @@ object SentinelController {
     }
 
     fun emergencyStop() {
-        applySnapshot(ZephyrusNative.setMasterToggle(false))
+        applySnapshot(ZephyrusNative.setMasterToggle(false), stopCaptureOnDisable = true)
     }
 
     fun refreshPermissions(context: Context): PermissionSnapshot {
@@ -227,7 +235,7 @@ object SentinelController {
         val previous = _snapshot.value
         if (runtimePermissionWasRevoked(previous, perms) && previous.practiceMode) {
             // Revoking microphone consent ends voice opt-in; typed Practice stays available.
-            practiceMicrophoneEnabled = false
+            updatePracticeMicState(false)
             EchoSpeechManager.stopSpeaking()
         }
         var snap = ZephyrusNative.setPermissions(
@@ -303,7 +311,7 @@ object SentinelController {
         val permissions = runCatching { readPermissions(context) }.getOrElse { PermissionSnapshot() }
         val previous = _snapshot.value
         if (runtimePermissionWasRevoked(previous, permissions)) {
-            if (previous.practiceMode) practiceMicrophoneEnabled = false
+            if (previous.practiceMode) updatePracticeMicState(false)
             val next = ZephyrusNative.setPermissions(
                 permissions.microphone, permissions.overlay, permissions.accessibility,
                 permissions.projectionConsent, permissions.notifications
@@ -365,16 +373,16 @@ object SentinelController {
         }
     }
 
-    private fun applySnapshot(next: SessionSnapshot) {
+    private fun applySnapshot(next: SessionSnapshot, stopCaptureOnDisable: Boolean = false) {
         val prev = _snapshot.value
         _snapshot.value = next
-        if (!next.practiceMode) practiceMicrophoneEnabled = false
+        if (!next.practiceMode) updatePracticeMicState(false)
 
         val activeNow = isGameplayOrPracticeActive(next)
         val activeBefore = isGameplayOrPracticeActive(prev)
 
         if (!activeNow) {
-            suspendAllRuntimeWork(stopCaptureService = next.state == LifecycleState.DISABLED)
+            suspendAllRuntimeWork(stopCaptureService = stopCaptureOnDisable && next.state == LifecycleState.DISABLED)
             return
         }
 

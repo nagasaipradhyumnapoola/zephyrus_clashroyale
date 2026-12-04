@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -27,6 +28,9 @@ import com.zephyrus.controller.ui.theme.ZephyrusColors
 import com.zephyrus.controller.ui.theme.ZephyrusSpacing
 import com.zephyrus.controller.ui.theme.ZephyrusTypography
 
+/**
+ * Elevated surface card container styled with [ZephyrusColors] tokens.
+ */
 @Composable
 fun ZephyrusPanel(
     modifier: Modifier = Modifier,
@@ -149,10 +153,30 @@ fun StatusChip(label: String, color: Color, state: LifecycleState) {
     }
 }
 
+/** Accessible screen or card heading announced as a navigation landmark by TalkBack. */
+@Composable
+fun ZephyrusSectionHeading(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = ZephyrusColors.TextPrimary
+) {
+    Text(
+        text = text,
+        style = ZephyrusTypography.Title,
+        color = color,
+        modifier = modifier.semantics { heading() }
+    )
+}
+
+/** Outlined status pill announcing readiness with merged accessible label. */
 @Composable
 fun ReadinessBadge(ok: Boolean, okText: String = "READY", missingText: String = "REQUIRED") {
     val color = if (ok) ZephyrusColors.StatusReady else ZephyrusColors.StatusWarning
+    val resolvedText = if (ok) okText else missingText
     Surface(
+        modifier = Modifier.semantics(mergeDescendants = true) {
+            contentDescription = resolvedText
+        },
         color = Color.Transparent,
         border = BorderStroke(1.dp, color),
         shape = RoundedCornerShape(6.dp)
@@ -169,7 +193,7 @@ fun ReadinessBadge(ok: Boolean, okText: String = "READY", missingText: String = 
                 modifier = Modifier.size(14.dp)
             )
             Text(
-                text = if (ok) okText else missingText,
+                text = resolvedText,
                 style = ZephyrusTypography.Mono,
                 color = color
             )
@@ -177,11 +201,15 @@ fun ReadinessBadge(ok: Boolean, okText: String = "READY", missingText: String = 
     }
 }
 
+/** Single key-value telemetry row grouped cleanly for screen-reader traversal. */
 @Composable
 fun MetricRow(label: String, value: String, highlight: Color = ZephyrusColors.TextPrimary) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .semantics(mergeDescendants = true) {
+                contentDescription = "$label: $value"
+            }
             .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically

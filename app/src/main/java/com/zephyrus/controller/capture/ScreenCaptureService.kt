@@ -8,7 +8,9 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.ImageReader
@@ -77,6 +79,11 @@ class ScreenCaptureService : Service() {
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
     private var latestFrame: Bitmap? = null
+    private var spareFrame: Bitmap? = null
+    private var paddedScratch: Bitmap? = null
+    private var paddedCanvas: Canvas? = null
+    private var reuseSrcRect = Rect()
+    private var reuseDstRect = Rect()
     private var latestFrameSessionId = 0L
     private var resumeAfterNanos = Long.MAX_VALUE
 
@@ -145,6 +152,20 @@ class ScreenCaptureService : Service() {
                     SentinelController.refreshPermissions(applicationContext)
                     stopSelf()
                 }
+
+                override fun onCapturedContentResize(width: Int, height: Int) {
+                    if (mediaProjection !== projection || width <= 0 || height <= 0) return
+                    if (width == screenWidth && height == screenHeight) return
+                    mainHandler.post {
+                        if (mediaProjection !== projection) return@post
+                        resizeCapture(width, height)
+                    }
+                }
+
+                override fun onCapturedContentVisibilityChanged(isVisible: Boolean) {
+                    if (mediaProjection !== projection) return
+                    if (!isVisible) clearFrames()
+                }
             }
             projectionCallback = callback
             projection.registerCallback(callback, mainHandler)
@@ -164,9 +185,14 @@ class ScreenCaptureService : Service() {
         synchronized(frameLock) {
             latestFrame?.recycle()
             latestFrame = null
+            spareFrame?.recycle()
+            spareFrame = null
             latestFrameSessionId = 0L
             latestFrameTimestampMs.set(0L)
         }
+        paddedCanvas = null
+        paddedScratch?.recycle()
+        paddedScratch = null
     }
 
     private fun discardQueuedImages() {
@@ -188,9 +214,31 @@ class ScreenCaptureService : Service() {
         if (stopProjection) runCatching { projection?.stop() }
     }
 
+    private fun resizeCapture(width: Int, height: Int) {
+        if (width <= 0 || height <= 0) return
+        clearFrames()
+        screenWidth = width
+        screenHeight = height
+        val oldReader = imageReader
+        val newReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
+        attachReaderListener(newReader)
+        imageReader = newReader
+        virtualDisplay?.resize(width, height, screenDensity)
+        virtualDisplay?.surface = if (isPaused) null else newReader.surface
+        oldReader?.setOnImageAvailableListener(null, null)
+        oldReader?.close()
+    }
+
     private fun startCapture(projection: MediaProjection) {
         val reader = ImageReader.newInstance(screenWidth, screenHeight, PixelFormat.RGBA_8888, 2)
         imageReader = reader
+        attachReaderListener(reader)
+        virtualDisplay = projection.createVirtualDisplay("ZephyrusCapture",
+            screenWidth, screenHeight, screenDensity, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+            if (isPaused) null else reader.surface, null, mainHandler)
+    }
+
+    private fun attachReaderListener(reader: ImageReader) {
         reader.setOnImageAvailableListener({ source ->
             if (source !== imageReader) return@setOnImageAvailableListener
             val image = runCatching { source.acquireLatestImage() }.getOrNull()
@@ -212,20 +260,47 @@ class ScreenCaptureService : Service() {
                 val plane = image.planes[0]
                 val pixelStride = plane.pixelStride
                 val bitmapWidth = plane.rowStride / pixelStride
-                var allocated = Bitmap.createBitmap(bitmapWidth, screenHeight, Bitmap.Config.ARGB_8888)
-                bitmap = allocated
-                allocated.copyPixelsFromBuffer(plane.buffer)
-                if (bitmapWidth != screenWidth) {
-                    val padded = allocated
-                    allocated = Bitmap.createBitmap(padded, 0, 0, screenWidth, screenHeight)
-                    bitmap = allocated
-                    padded.recycle()
+                val reusableTarget = synchronized(frameLock) {
+                    val candidate = spareFrame
+                    spareFrame = null
+                    candidate
+                }?.takeIf { !it.isRecycled && it.width == screenWidth && it.height == screenHeight }
+                val target = reusableTarget
+                    ?: Bitmap.createBitmap(screenWidth, screenHeight, Bitmap.Config.ARGB_8888)
+                bitmap = target
+                if (bitmapWidth == screenWidth) {
+                    target.copyPixelsFromBuffer(plane.buffer)
+                } else {
+                    val existingScratch = paddedScratch
+                    val scratch = if (existingScratch != null && !existingScratch.isRecycled &&
+                        existingScratch.width == bitmapWidth && existingScratch.height == screenHeight
+                    ) {
+                        existingScratch
+                    } else {
+                        existingScratch?.recycle()
+                        Bitmap.createBitmap(bitmapWidth, screenHeight, Bitmap.Config.ARGB_8888)
+                            .also { paddedScratch = it }
+                    }
+                    scratch.copyPixelsFromBuffer(plane.buffer)
+                    val canvas = paddedCanvas?.also { it.setBitmap(target) }
+                        ?: Canvas(target).also { paddedCanvas = it }
+                    reuseSrcRect.set(0, 0, screenWidth, screenHeight)
+                    reuseDstRect.set(0, 0, screenWidth, screenHeight)
+                    canvas.drawBitmap(scratch, reuseSrcRect, reuseDstRect, null)
                 }
                 synchronized(frameLock) {
                     if (epoch != captureEpoch.get() || !frameAllowed(sessionId)) return@synchronized
-                    latestFrame?.recycle()
-                    latestFrame = bitmap
+                    val evicted = latestFrame
+                    latestFrame = target
                     bitmap = null
+                    if (evicted != null && !evicted.isRecycled &&
+                        evicted.width == screenWidth && evicted.height == screenHeight
+                    ) {
+                        spareFrame?.recycle()
+                        spareFrame = evicted
+                    } else {
+                        evicted?.recycle()
+                    }
                     latestFrameSessionId = sessionId
                     latestFrameTimestampMs.set(capturedAtMs)
                 }
@@ -236,9 +311,6 @@ class ScreenCaptureService : Service() {
                 image.close()
             }
         }, mainHandler)
-        virtualDisplay = projection.createVirtualDisplay("ZephyrusCapture",
-            screenWidth, screenHeight, screenDensity, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-            if (isPaused) null else reader.surface, null, mainHandler)
     }
 
     private fun createNotificationChannel() {

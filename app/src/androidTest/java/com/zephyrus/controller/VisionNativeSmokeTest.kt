@@ -24,7 +24,8 @@ class VisionNativeSmokeTest {
             assertTrue(ZephyrusNative.loadCardDataJson(cards) > 0)
             CardClassifier.init(context)
             assertTrue("The real bundled ONNX classifier must load", CardClassifier.isReady)
-            assertEquals(103, CardClassifier.supportedKeys().size)
+            assertEquals(103, CardClassifier.classCount())
+            assertEquals(102, CardClassifier.supportedKeys().size)
             val pixels = IntArray(720 * 1600) { 0xff999999.toInt() }
             val now = SystemClock.elapsedRealtime()
             val result = JSONObject(ZephyrusNative.processFrameJson(

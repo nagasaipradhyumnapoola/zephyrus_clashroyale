@@ -33,6 +33,8 @@ object CardClassifier {
         idx2key = raw.mapKeys { it.key.toInt() }
     }
 
+    fun classCount(): Int = idx2key.size
+
     fun supportedKeys(): Set<String> = idx2key.values.toSet()
 
     fun unsupportedDeckCards(deck: List<DeckManager.CardInfo>): List<DeckManager.CardInfo> {

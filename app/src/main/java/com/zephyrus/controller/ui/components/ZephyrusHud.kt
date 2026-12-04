@@ -3,6 +3,7 @@ package com.zephyrus.controller.ui.components
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +18,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -35,6 +37,7 @@ import com.zephyrus.controller.ui.theme.ZephyrusColors
 import com.zephyrus.controller.ui.theme.ZephyrusTypography
 
 /** Values supplied by the current session. Null means unavailable, never an estimated result. */
+@Immutable
 data class ZephyrusHudState(
     val status: String = "Standby",
     val microphoneListening: Boolean = false,
@@ -88,98 +91,112 @@ fun ZephyrusHud(
             )
         }
 
-    Surface(
-        modifier = modifier.widthIn(max = 360.dp),
-        color = ZephyrusColors.Surface,
-        shape = RoundedCornerShape(14.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, ZephyrusColors.BorderActive)
-    ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).then(headerDrag),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Image(
-                    painterResource(R.drawable.zephyrus_crest),
-                    contentDescription = "ZEPHYRUS crest",
-                    modifier = Modifier.size(28.dp)
-                )
-                Column(Modifier.weight(1f)) {
+    BoxWithConstraints(modifier = modifier.widthIn(max = 360.dp)) {
+        val boundedHeight = constraints.hasBoundedHeight
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = ZephyrusColors.Surface,
+            shape = RoundedCornerShape(14.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, ZephyrusColors.BorderActive)
+        ) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).then(headerDrag),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Image(
+                        painterResource(R.drawable.zephyrus_crest),
+                        contentDescription = "ZEPHYRUS crest",
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            if (state.isSimulator) "PRACTICE HUD" else "ZEPHYRUS HUD",
+                            style = ZephyrusTypography.Mono, color = ZephyrusColors.TextSecondary
+                        )
+                        Text(
+                            state.status, style = ZephyrusTypography.Caption, color = statusColor,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                        )
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(
-                        if (state.isSimulator) "PRACTICE HUD" else "ZEPHYRUS HUD",
-                        style = ZephyrusTypography.Mono, color = ZephyrusColors.TextSecondary
+                        state.elixir?.let { value ->
+                            val confidence = state.elixirConfidence?.takeIf { it.isFinite() }
+                                ?.let { " · ${(it.coerceIn(0f, 1f) * 100).toInt()}%" }.orEmpty()
+                            "Elixir $value$confidence"
+                        } ?: "Elixir unavailable",
+                        style = ZephyrusTypography.Mono, color = ZephyrusColors.Accent,
+                        modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        state.status, style = ZephyrusTypography.Caption, color = statusColor,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                        state.lastSpeechToActionMs?.let { "Action $it ms" } ?: "Action unmeasured",
+                        style = ZephyrusTypography.Mono, color = ZephyrusColors.TextSecondary,
+                        maxLines = 1
                     )
                 }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(
-                    state.elixir?.let { value ->
-                        val confidence = state.elixirConfidence?.takeIf { it.isFinite() }
-                            ?.let { " · ${(it.coerceIn(0f, 1f) * 100).toInt()}%" }.orEmpty()
-                        "Elixir $value$confidence"
-                    } ?: "Elixir unavailable",
-                    style = ZephyrusTypography.Mono, color = ZephyrusColors.Accent,
-                    modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    state.lastSpeechToActionMs?.let { "Action $it ms" } ?: "Action unmeasured",
-                    style = ZephyrusTypography.Mono, color = ZephyrusColors.TextSecondary,
-                    maxLines = 1
-                )
-            }
 
-            if (expanded) {
-                // Nonweighted header/controls are measured first, keeping Stop visible in a short window.
-                Column(
-                    Modifier.weight(1f, fill = false).heightIn(max = 220.dp)
-                        .verticalScroll(rememberScrollState()).padding(top = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (state.lastTranscript.isNotBlank()) HudDetail("Heard: ${state.lastTranscript}")
-                    HudDetail(state.commandStatus)
-                    HudDetail("Queued: ${state.pendingCount}")
-                    HudDetail(state.lastSpeechToVerifiedMs?.let { "Verified in $it ms" } ?: "Verification unmeasured")
-                    state.lastOutcomeOk?.let { HudDetail(if (it) "Outcome verified" else "Outcome failed") }
-                    HudDetail(if (state.hand.isEmpty()) "Hand unavailable" else "Hand: ${state.hand.joinToString(" · ")}")
-                    state.nextCard?.let { HudDetail("Next: $it") }
-                    state.warning?.takeIf { it.isNotBlank() }?.let {
-                        Text(it, style = ZephyrusTypography.Caption, color = ZephyrusColors.StatusWarning)
+                if (expanded) {
+                    // Nonweighted header/controls are measured first when height is bounded, keeping Stop visible.
+                    val detailModifier = (if (boundedHeight) Modifier.weight(1f, fill = false) else Modifier)
+                        .heightIn(max = 220.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(top = 8.dp)
+                    Column(
+                        detailModifier,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (state.lastTranscript.isNotBlank()) {
+                            HudDetail(
+                                "Heard: ${state.lastTranscript}",
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                            )
+                        }
+                        HudDetail(
+                            state.commandStatus,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                        )
+                        HudDetail("Queued: ${state.pendingCount}")
+                        HudDetail(state.lastSpeechToVerifiedMs?.let { "Verified in $it ms" } ?: "Verification unmeasured")
+                        state.lastOutcomeOk?.let { HudDetail(if (it) "Outcome verified" else "Outcome failed") }
+                        HudDetail(if (state.hand.isEmpty()) "Hand unavailable" else "Hand: ${state.hand.joinToString(" · ")}")
+                        state.nextCard?.let { HudDetail("Next: $it") }
+                        state.warning?.takeIf { it.isNotBlank() }?.let {
+                            Text(it, style = ZephyrusTypography.Caption, color = ZephyrusColors.StatusWarning)
+                        }
                     }
                 }
-            }
 
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(
-                    onClick = onMute,
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics {
-                        contentDescription = if (state.muted) "Resume companion" else "Mute companion"
-                        stateDescription = if (state.muted) "Muted" else "Not muted"
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        onClick = onMute,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics {
+                            contentDescription = if (state.muted) "Resume companion" else "Mute companion"
+                            stateDescription = if (state.muted) "Muted" else "Not muted"
+                        }
+                    ) {
+                        Text(if (state.muted) "Resume" else "Mute", style = ZephyrusTypography.Caption)
                     }
-                ) {
-                    Text(if (state.muted) "Resume" else "Mute", style = ZephyrusTypography.Caption)
-                }
-                TextButton(
-                    onClick = { onExpandedChange(!expanded) },
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics {
-                        contentDescription = if (expanded) "Collapse HUD" else "Expand HUD"
-                        stateDescription = if (expanded) "Expanded" else "Compact"
+                    TextButton(
+                        onClick = { onExpandedChange(!expanded) },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics {
+                            contentDescription = if (expanded) "Collapse HUD" else "Expand HUD"
+                            stateDescription = if (expanded) "Expanded" else "Compact"
+                        }
+                    ) {
+                        Text(if (expanded) "Compact" else "Expand", style = ZephyrusTypography.Caption)
                     }
-                ) {
-                    Text(if (expanded) "Compact" else "Expand", style = ZephyrusTypography.Caption)
-                }
-                TextButton(
-                    onClick = onEmergencyStop,
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics {
-                        contentDescription = "Emergency stop"
+                    TextButton(
+                        onClick = onEmergencyStop,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics {
+                            contentDescription = "Emergency stop"
+                        }
+                    ) {
+                        Text("Stop", style = ZephyrusTypography.Caption, color = ZephyrusColors.StatusError)
                     }
-                ) {
-                    Text("Stop", style = ZephyrusTypography.Caption, color = ZephyrusColors.StatusError)
                 }
             }
         }
@@ -187,6 +204,6 @@ fun ZephyrusHud(
 }
 
 @Composable
-private fun HudDetail(text: String) {
-    Text(text, style = ZephyrusTypography.Caption, color = ZephyrusColors.TextSecondary)
+private fun HudDetail(text: String, modifier: Modifier = Modifier) {
+    Text(text, style = ZephyrusTypography.Caption, color = ZephyrusColors.TextSecondary, modifier = modifier)
 }

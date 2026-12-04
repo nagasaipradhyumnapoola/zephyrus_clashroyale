@@ -89,7 +89,7 @@ class ZephyrusHudTest {
 
     @Test
     fun expandedDetailsKeepEmergencyStopVisibleInShortWindow() {
-        compose.setContent {
+        setHudContent {
             ZephyrusTheme {
                 ZephyrusHud(
                     state = ZephyrusHudState(

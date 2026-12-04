@@ -15,10 +15,13 @@ import com.zephyrus.controller.overlay.OverlayManager
 import com.zephyrus.controller.speech.EchoPriority
 import com.zephyrus.controller.speech.EchoSpeechManager
 import com.zephyrus.controller.speech.SpeechRecognitionEvent
+import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/** Immutable runtime state snapshot displayed in the Practice screen and overlay HUD. */
+@Immutable
 data class HudRuntimeState(
     val lastTranscript: String = "",
     val commandStatus: String = "Standby",
@@ -123,6 +126,10 @@ object CommandRouter {
         handler.removeCallbacksAndMessages(null)
         overlay?.setPassthrough(false)
         _hudState.value = _hudState.value.copy(pendingCount = 0, commandStatus = "Session suspended")
+    }
+
+    fun resetPracticeStatus() {
+        _hudState.value = HudRuntimeState(commandStatus = "Practice simulator ready")
     }
 
     fun getQueueDisplay(): String = ZephyrusNative.getPendingQueueJson()

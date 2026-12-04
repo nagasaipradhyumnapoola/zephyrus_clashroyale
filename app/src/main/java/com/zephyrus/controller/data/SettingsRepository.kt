@@ -1,6 +1,7 @@
 package com.zephyrus.controller.data
 
 import android.content.Context
+import androidx.compose.runtime.Immutable
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
@@ -21,6 +22,8 @@ enum class GestureMode(val label: String) {
     DRAG_DROP("Drag Card to Arena")
 }
 
+/** Immutable persisted user preferences backed by Android DataStore. */
+@Immutable
 data class ZephyrusSettings(
     val feedbackMode: FeedbackMode = FeedbackMode.NORMAL,
     val speechRate: Float = 1.05f,

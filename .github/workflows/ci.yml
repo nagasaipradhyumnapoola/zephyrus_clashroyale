@@ -1,0 +1,53 @@
+name: ZEPHYRUS CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  rust-core:
+    name: Rust Core Tests & Clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - name: Run zephyrus-core unit tests
+        working-directory: rust
+        run: cargo test --locked --verbose
+      - name: Run Clippy with warnings denied
+        working-directory: rust
+        run: cargo clippy --all-targets -- -D warnings
+
+  offline-contracts-and-jvm-tests:
+    name: Offline Manifest Contracts & Android JVM Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - name: Validate offline asset manifest and card JSON contracts
+        run: |
+          python3 - <<'PY'
+          import json, pathlib
+          manifest = json.loads(pathlib.Path("scripts/offline_assets.json").read_text())
+          assert len(manifest) >= 14, f"Expected >= 14 entries, got {len(manifest)}"
+          cards = json.loads(pathlib.Path("app/src/main/assets/card-data.json").read_text())
+          assert len(cards) >= 100
+          classes = json.loads(pathlib.Path("app/src/main/assets/card_classes.json").read_text())
+          assert len(classes) == 103
+          print(f"Verified offline manifest ({len(manifest)} entries), {len(cards)} card-data entries, {len(classes)} classifier classes.")
+          PY
+      - name: Run JVM unit tests (without gitignored model blobs)
+        run: ./gradlew :app:testDebugUnitTest -x verifyOfflineAssets -x buildRustCore --console=plain
+      - name: Run Android Lint
+        run: ./gradlew :app:lintDebug -x verifyOfflineAssets -x buildRustCore --console=plain

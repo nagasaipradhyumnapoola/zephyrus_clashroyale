@@ -1,5 +1,6 @@
 package com.zephyrus.controller
 
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
@@ -175,12 +176,20 @@ class LifecycleSafetyTest {
     private fun assertForegroundLoss(packageName: String?) {
         val sessionId = ZephyrusNative.currentSessionId()
         instrumentation.runOnMainSync {
-            val event = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
-            try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val event = AccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
                 event.packageName = packageName
                 service.onAccessibilityEvent(event)
-            } finally {
-                event.recycle()
+            } else {
+                @Suppress("DEPRECATION")
+                val event = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
+                try {
+                    event.packageName = packageName
+                    service.onAccessibilityEvent(event)
+                } finally {
+                    @Suppress("DEPRECATION")
+                    event.recycle()
+                }
             }
         }
         assertFalse("Foreground loss must block audio", ZephyrusNative.isAudioAllowed())

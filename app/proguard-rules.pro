@@ -24,3 +24,33 @@
     private static android.os.Handler handler;
     private void executeLiveAccessibilityPlan(long, com.google.gson.JsonObject);
 }
+
+# Retained for same-artifact instrumentation tests against the R8-minified release APK
+-keep class androidx.tracing.Trace { *; }
+-keep class androidx.concurrent.futures.** { *; }
+-keep class androidx.core.os.ConfigurationCompat { *; }
+-keep class androidx.core.os.LocaleListCompat { *; }
+-keep class androidx.core.view.ViewConfigurationCompat { *; }
+-keep class androidx.lifecycle.ViewTreeLifecycleOwner { *; }
+-keep class androidx.compose.runtime.** { *; }
+-keep class androidx.compose.ui.platform.** { *; }
+-keep class androidx.compose.ui.semantics.** { *; }
+-keep class androidx.compose.ui.layout.AlignmentLine { *; }
+-keep class androidx.compose.ui.layout.LayoutCoordinatesKt { *; }
+-keep class androidx.compose.ui.layout.LayoutInfo { *; }
+-keep class androidx.compose.ui.layout.LayoutModifierKt { *; }
+-keep class androidx.compose.ui.geometry.** { *; }
+-keep class androidx.compose.ui.graphics.ImageBitmap { *; }
+-keep class androidx.compose.ui.graphics.AndroidImageBitmap_androidKt { *; }
+-keep class androidx.compose.ui.input.key.Key* { *; }
+-keep class androidx.compose.ui.input.pointer.util.VelocityTrackerKt { *; }
+-keep class androidx.compose.ui.text.font.FontFamilyResolver_androidKt { *; }
+-keep class androidx.compose.ui.text.input.ImeAction** { *; }
+-keep class androidx.compose.ui.unit.** { *; }
+-keep class androidx.compose.ui.util.** { *; }
+-keep class androidx.compose.ui.window.DialogWindowProvider { *; }
+-keep class androidx.compose.ui.ComposedModifierKt { *; }
+-keep class com.google.gson.JsonParser { *; }
+-keep class kotlin.** { *; }
+-keep class kotlinx.coroutines.** { *; }
+-keep class com.zephyrus.controller.** { *; }

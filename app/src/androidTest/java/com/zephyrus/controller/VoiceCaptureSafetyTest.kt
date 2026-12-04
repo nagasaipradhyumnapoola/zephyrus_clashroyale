@@ -91,19 +91,36 @@ class VoiceCaptureSafetyTest {
             val input = decoder.createStream()
             stream = input
             val silence = FloatArray(512)
+            val preRoll = ArrayDeque<FloatArray>(8)
+            var inUtterance = false
             var decodedChunks = 0
+            val timeline = SpeechSampleTimeline(1000L)
             repeat(100) {
+                timeline.captured(silence.size)
                 detector.acceptWaveform(silence)
                 while (!detector.empty()) detector.pop()
-                input.acceptWaveform(silence, 16000)
+                val speechNow = detector.isSpeechDetected()
+                timeline.speechActivity(speechNow)
+                if (!inUtterance) {
+                    if (preRoll.size >= 8) preRoll.removeFirst()
+                    preRoll.addLast(silence)
+                    if (speechNow) {
+                        inUtterance = true
+                        while (preRoll.isNotEmpty()) input.acceptWaveform(preRoll.removeFirst(), 16000)
+                    }
+                } else {
+                    input.acceptWaveform(silence, 16000)
+                }
                 while (decoder.isReady(input)) {
                     decoder.decode(input)
                     decodedChunks++
                     assertTrue("Silence inference must terminate", decodedChunks < 1000)
                 }
             }
-            assertTrue("Real streaming model must perform inference", decodedChunks > 0)
             assertFalse("Silence must not trigger VAD", detector.isSpeechDetected())
+            assertFalse("VAD-gated silence must not open ASR utterance", inUtterance)
+            assertEquals(0, decodedChunks)
+            assertNull("Silence must produce no dispatchable utterance boundary", timeline.finishUtterance(4200L))
             assertEquals("", decoder.getResult(input).text.trim())
         } finally {
             stream?.release()

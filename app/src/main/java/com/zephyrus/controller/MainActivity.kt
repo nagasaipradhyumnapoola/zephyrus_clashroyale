@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
-import android.media.projection.MediaProjectionConfig
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -261,12 +260,8 @@ class MainActivity : ComponentActivity() {
     fun startScreenCapture() {
         if (ScreenCaptureService.instance != null) return
         val pm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        // Full display has known coordinates; normal Android consent still applies.
-        // An app-window source could be unrelated to the current foreground game.
-        val consent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            pm.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
-        } else pm.createScreenCaptureIntent()
-        mediaProjectionLauncher.launch(consent)
+        // Let Android 14+ users choose either a single app (e.g. Clash Royale) or entire screen.
+        mediaProjectionLauncher.launch(pm.createScreenCaptureIntent())
     }
 
     fun startSpeechService() {

@@ -2,6 +2,7 @@ package com.zephyrus.controller.nativecore
 
 import android.os.SystemClock
 import android.util.Log
+import androidx.compose.runtime.Immutable
 import com.google.gson.Gson
 import com.google.gson.annotations.SerializedName
 
@@ -17,6 +18,8 @@ enum class LifecycleState {
     @SerializedName("ERROR") ERROR
 }
 
+/** Immutable mirror of the Rust `PermissionSnapshot` boundary. */
+@Immutable
 data class PermissionSnapshot(
     val microphone: Boolean = false,
     val overlay: Boolean = false,
@@ -25,6 +28,8 @@ data class PermissionSnapshot(
     val notifications: Boolean = false
 )
 
+/** Immutable mirror of the Rust 9-state `SessionManager` snapshot. */
+@Immutable
 data class SessionSnapshot(
     val state: LifecycleState = LifecycleState.DISABLED,
     @SerializedName("session_id") val sessionId: Long = 0L,

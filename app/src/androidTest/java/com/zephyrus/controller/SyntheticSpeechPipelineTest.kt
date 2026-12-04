@@ -185,6 +185,8 @@ class SyntheticSpeechPipelineTest {
             var hadSpeech = false
             val completed = mutableListOf<String>()
             val timeline = SpeechSampleTimeline(1L)
+            val preRoll = ArrayDeque<FloatArray>(16)
+            var inUtterance = false
             // Padding is synthetic silence, never host microphone input.
             val samples = FloatArray(4000 + speech.size + 40000)
             speech.copyInto(samples, 4000)
@@ -202,13 +204,22 @@ class SyntheticSpeechPipelineTest {
                     timeline.completedVadSegment(segment.start, segment.samples.size)
                     vad.pop()
                 }
-                timeline.speechActivity(vad.isSpeechDetected())
-                stream.acceptWaveform(chunk, 16000)
+                val speechNow = vad.isSpeechDetected()
+                timeline.speechActivity(speechNow)
+                if (!inUtterance) {
+                    if (preRoll.size >= 16) preRoll.removeFirst()
+                    preRoll.addLast(chunk)
+                    if (!speechNow) continue
+                    inUtterance = true
+                    while (preRoll.isNotEmpty()) stream.acceptWaveform(preRoll.removeFirst(), 16000)
+                } else {
+                    stream.acceptWaveform(chunk, 16000)
+                }
                 while (recognizer.isReady(stream)) {
                     recognizer.decode(stream)
                     check(++decodeCount < 5000) { "Streaming decode did not terminate" }
                 }
-                if (recognizer.isEndpoint(stream) && !vad.isSpeechDetected()) {
+                if (recognizer.isEndpoint(stream) && !speechNow) {
                     val boundaries = timeline.finishUtterance(Long.MAX_VALUE)
                     // Match production: an ASR endpoint without new VAD speech is never an input.
                     if (boundaries != null) {
@@ -216,6 +227,8 @@ class SyntheticSpeechPipelineTest {
                             .takeIf { it.isNotBlank() }?.let { completed.add(it) }
                     }
                     recognizer.reset(stream)
+                    preRoll.clear()
+                    inUtterance = false
                 }
             }
             assertTrue("Generated speech must be detected by actual Silero VAD", hadSpeech)
