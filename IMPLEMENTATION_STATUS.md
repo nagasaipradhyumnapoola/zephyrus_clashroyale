@@ -13,7 +13,7 @@ Current code resumes Antigravity's committed RC2 work rather than rebuilding the
 | 6 Orchestration | Ordered explicit commands, affordability, cancellation, verifier and simulator | 500 scenarios / 1000 verified actions; no autonomous play |
 | 7 UI | Eight Compose screens, compact/expanded HUD, semantics and contrast fixes | Screenshots inspected; full human TalkBack/hands-free setup not certified |
 | 8 Optimization | ARM64 75,826,973 bytes, shared runtime, ABI splits, R8 | 50MB stretch and physical RAM/latency/thermal targets unfulfilled/unmeasured |
-| 9 Regression | Debug40/40, signed Release40/40, JVM10/10, Rust35/35, lint0 errors | Standalone idle continuity: Running; not yet counted as a pass; physical/gameplay remains open |
+| 9 Regression | Debug40/40, signed Release40/40, JVM10/10, Rust35/35, lint0 errors | Standalone idle continuity: PASS: 1800.9 seconds, 114 observations; physical/gameplay remains open |
 | 10 Delivery | Signed RC2 files and evidence prepared; publishing tracked in progress.md | Prerelease, not stable production acceptance |
 
 TEST_REPORT.md and BENCHMARK_REPORT.md contain the measured conditions. EVALUATION_EVIDENCE.md maps the six public evaluation areas without guessing a score or hiding acceptance gaps.

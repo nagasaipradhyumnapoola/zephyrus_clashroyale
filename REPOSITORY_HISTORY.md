@@ -16,4 +16,4 @@ The Git repository contains the application source, Rust core, JNI/C bridge, tes
 
 Private signing credentials and installed Android/JDK/Rust toolchains are not public project assets. BUILD.md describes the prerequisites.
 
-Project inventory completeness is separate from feature acceptance. Speech-prefix truncation and deferred end-to-end/physical-device tests remain recorded in BUGS.md and TEST_REPORT.md. The Git history change does not resolve those defects or enable live-game actions.
+Project inventory completeness is separate from feature acceptance. Subsequent RC2 engineering fixed the reproduced speech/lifecycle defects and passed local end-to-end suites; current results and unverified physical/gameplay acceptance are in BUGS.md and TEST_REPORT.md. Repository-history changes themselves do not establish runtime correctness or enable live-game actions.

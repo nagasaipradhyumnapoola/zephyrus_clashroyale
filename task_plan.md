@@ -1,10 +1,10 @@
-# ZEPHYRUS continuation plan — RC2
+# ZEPHYRUS continuation plan â€” RC2
 
 ## Goal
 Resume the existing Antigravity project, independently verify fixes, repair reproduced defects, and publish signed local-Practice APKs plus complete source/evidence. User confirmed local APK/simulator first; a real-game match requires an approved adapter/environment and remains deferred. No reset or rebuild from scratch.
 
 ## Next Step
-Finish the running standalone 30-minute idle voice observation, publish measured reports/checksums/source, verify GitHub CI, commit/push and publish v1.0.0-rc.2 as a prerelease. Do not claim physical or live-game acceptance.
+Standalone observation passed. Publish final measured reports/checksums/source, verify GitHub CI, commit/push and publish v1.0.0-rc.2 as a prerelease. Do not claim physical or live-game acceptance.
 
 ## Current Phase
 Phase 9 local regression / Phase 10 prerelease delivery.
@@ -60,8 +60,8 @@ Phase 9 local regression / Phase 10 prerelease delivery.
 ### Phase 9: Local regression
 - [x] Rust35/35, JVM10/10, Debug40/40, signed Release40/40; lint0 errors/30 warnings.
 - [x] Real consent grant/deny/idle/stop, actual mic revoke/focus, native inference and screenshots.
-- [ ] Complete/report 30-minute standalone idle voice continuity; physical/gameplay stability is separate.
-- **Status:** in_progress
+- [x] Completed 30-minute standalone idle voice continuity; physical/gameplay stability is separate.
+- **Status:** complete
 
 ### Phase 10: Prerelease delivery
 - [x] Build both signed RC2 APKs and prepare real evidence.

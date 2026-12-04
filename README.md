@@ -1,10 +1,10 @@
 <p align="center"><img src="logo.png" alt="ZEPHYRUS crest" width="120"></p>
 
-# ZEPHYRUS — Offline Voice-to-Action Clash Royale Controller
+# ZEPHYRUS â€” Offline Voice-to-Action Clash Royale Controller
 
 **Your voice. Your arena.**
 
-Maintained by [Naga Sai (@nagasaipradhyumnapoola)](https://github.com/nagasaipradhyumnapoola) · Version `1.0.0-rc.2`
+Maintained by [Naga Sai (@nagasaipradhyumnapoola)](https://github.com/nagasaipradhyumnapoola) Â· Version `1.0.0-rc.2`
 
 [![CI](https://github.com/nagasaipradhyumnapoola/zephyrus_clashroyale/actions/workflows/ci.yml/badge.svg)](https://github.com/nagasaipradhyumnapoola/zephyrus_clashroyale/actions/workflows/ci.yml)
 
@@ -16,7 +16,7 @@ ZEPHYRUS (`com.zephyrus.controller`) is an **offline Android voice-to-action con
 
 ## PS-AI-01 Alignment: Problem & Scenario Mapping
 
-Built for **PS-AI-01 (Voice-to-Action Clash Royale Controller)** — enabling accessibility players, challenge streamers, and hands-free multitaskers to command matches naturally without touching the screen:
+Built for **PS-AI-01 (Voice-to-Action Clash Royale Controller)** â€” enabling accessibility players, challenge streamers, and hands-free multitaskers to command matches naturally without touching the screen:
 
 | PS-AI-01 Requirement | Implementation in ZEPHYRUS | Module(s) |
 |---|---|---|
@@ -56,7 +56,8 @@ flowchart LR
 1. **Choose the right APK** from [GitHub Releases](https://github.com/nagasaipradhyumnapoola/zephyrus_clashroyale/releases):
    - **Android Phones (ARM64):** `ZEPHYRUS-v1.0.0-rc.2-arm64-v8a.apk` (`75.827 MB`; built/signed, physical execution unverified)
    - **Windows / Linux PC Emulators (Intel/AMD x86_64):** `ZEPHYRUS-v1.0.0-rc.2-x86_64.apk` (`76.674 MB`; verified on API35 emulator)
-   - Minimum OS: Android 9 (API 28) · Target SDK: Android 15 (API 35) · 16 KB page-size aligned (`arm64-v8a`).
+   - The custom `ZEPHYRUS-source-and-offline-assets-rc2.zip` release asset includes source and runtime models; GitHub's automatic source ZIP needs the documented bootstrap.
+   - Minimum OS: Android 9 (API 28) Â· Target SDK: Android 15 (API 35) Â· 16 KB page-size aligned (`arm64-v8a`).
 2. **Play End-to-End in Practice Arena:**
    - Open **Practice** tab.
    - For voice, grant Android's microphone request and explicitly enable **Practice Mic**. Bundled models must load before recording starts; wait for Android's microphone indicator before speaking. The switch represents voice opt-in, not an acoustic-readiness measurement.
@@ -84,12 +85,12 @@ flowchart LR
 
 ## Key Documentation
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) · [RUST_CORE.md](RUST_CORE.md) · [ENGINES.md](ENGINES.md)
-- [VOICE_PIPELINE.md](VOICE_PIPELINE.md) · [VISION_PIPELINE.md](VISION_PIPELINE.md) · [LIFECYCLE.md](LIFECYCLE.md)
-- [ACCESSIBILITY.md](ACCESSIBILITY.md) · [SECURITY.md](SECURITY.md) · [PRIVACY.md](PRIVACY.md)
-- [EVALUATION_EVIDENCE.md](EVALUATION_EVIDENCE.md) — six evaluation areas with implementation, evidence and remaining limits
-- [TEST_REPORT.md](TEST_REPORT.md) · [BENCHMARK_REPORT.md](BENCHMARK_REPORT.md) · [APK_SIZE_REPORT.md](APK_SIZE_REPORT.md)
-- [BUILD.md](BUILD.md) · [RELEASE_INSTRUCTIONS.md](RELEASE_INSTRUCTIONS.md) · [CHANGELOG.md](CHANGELOG.md)
+- [ARCHITECTURE.md](ARCHITECTURE.md) Â· [RUST_CORE.md](RUST_CORE.md) Â· [ENGINES.md](ENGINES.md)
+- [VOICE_PIPELINE.md](VOICE_PIPELINE.md) Â· [VISION_PIPELINE.md](VISION_PIPELINE.md) Â· [LIFECYCLE.md](LIFECYCLE.md)
+- [ACCESSIBILITY.md](ACCESSIBILITY.md) Â· [SECURITY.md](SECURITY.md) Â· [PRIVACY.md](PRIVACY.md)
+- [EVALUATION_EVIDENCE.md](EVALUATION_EVIDENCE.md) â€” six evaluation areas with implementation, evidence and remaining limits
+- [TEST_REPORT.md](TEST_REPORT.md) Â· [BENCHMARK_REPORT.md](BENCHMARK_REPORT.md) Â· [APK_SIZE_REPORT.md](APK_SIZE_REPORT.md)
+- [BUILD.md](BUILD.md) Â· [RELEASE_INSTRUCTIONS.md](RELEASE_INSTRUCTIONS.md) Â· [CHANGELOG.md](CHANGELOG.md)
 
 ## Real release screenshots
 

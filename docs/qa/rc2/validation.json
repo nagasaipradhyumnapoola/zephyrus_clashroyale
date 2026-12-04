@@ -54,7 +54,7 @@
     "speech_latency_measured": false,
     "physical_device": false
   },
-  "standalone_soak_complete": false,
+  "standalone_soak_complete": true,
   "apk_arm64": {
     "bytes": 75826973,
     "sha256": "7ecef44957a537ba0c255cf79b33fbbeb4c2e40bbacaca07d7b397acfbfb6325"

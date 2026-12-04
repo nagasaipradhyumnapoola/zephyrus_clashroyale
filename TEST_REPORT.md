@@ -15,7 +15,7 @@ Current candidate: `1.0.0-rc.2`. This report supersedes the RC1 and 52ce69a work
 | Consent flow | Grant/deny/idle/Emergency Stop pass | Real Android MediaProjection consent UI, no permission bypass |
 | Recorder lifecycle | Pass | Actual AudioRecord; focused SystemUI indicator preserves Practice; withdrawn ownership, UID AppOps revoke and visible pause stop it; focus/regrant alone do not restart |
 | Simulator stress | 500 scenarios, 1000 verified actions, 500 cancellations | Exact ordering/outcomes asserted; not a complete match |
-| Standalone idle voice continuity | Running; not yet counted as a pass | Accessibility enabled through Settings + Allow, no instrumentation, host audio disabled |
+| Standalone idle voice continuity | PASS: 1800.9 seconds, 114 observations | Accessibility enabled through Settings + Allow, no instrumentation, host audio disabled |
 
 ## Spoken fixture results
 
