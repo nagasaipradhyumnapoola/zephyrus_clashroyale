@@ -1,0 +1,71 @@
+{
+  "version": "1.0.0-rc.2",
+  "date_local": "2026-12-05",
+  "rust_tests": {
+    "passed": 35,
+    "failed": 0
+  },
+  "clippy_warnings": 0,
+  "jvm_tests": {
+    "passed": 10,
+    "failed": 0
+  },
+  "lint": {
+    "errors": 0,
+    "warnings": 30
+  },
+  "debug_instrumentation": {
+    "passed": 40,
+    "failed": 0,
+    "seconds": 135.676
+  },
+  "signed_release_instrumentation": {
+    "passed": 40,
+    "failed": 0,
+    "seconds": 81.72
+  },
+  "emulator": {
+    "avd": "zephyrus-qa",
+    "api": 35,
+    "abi": "x86_64",
+    "host_audio_enabled": false,
+    "physical_device": false
+  },
+  "offline_pinned_inputs_verified": 14,
+  "packaged_pinned_assets_verified": 10,
+  "microphone": {
+    "environment": "Android emulator with host audio disabled",
+    "appops_command_to_observed_recorder_stop_ms": 114,
+    "exact_os_revocation_event_timestamp_known": false,
+    "physical_device": false,
+    "active_recorder_total_pss_kib": 251520,
+    "includes_instrumentation": true
+  },
+  "simulator": {
+    "environment": "Android x86_64 emulator; typed JNI simulator",
+    "scenarios": 500,
+    "verified_actions": 1000,
+    "cancel_checks": 500,
+    "wall_duration_ms": 972,
+    "typed_two_action_roundtrip_median_us": 327,
+    "typed_two_action_roundtrip_p95_us": 1794,
+    "pss_before_kib": 84433,
+    "pss_after_kib": 77591,
+    "speech_latency_measured": false,
+    "physical_device": false
+  },
+  "standalone_soak_complete": false,
+  "apk_arm64": {
+    "bytes": 75826973,
+    "sha256": "7ecef44957a537ba0c255cf79b33fbbeb4c2e40bbacaca07d7b397acfbfb6325"
+  },
+  "apk_x86_64": {
+    "bytes": 76674342,
+    "sha256": "2476cdb20375e17fadd577dedcc2e6d0f0b23964f9fe2cbc4976135212edfaa9"
+  },
+  "human_speech_accuracy_measured": false,
+  "live_match_vision_accuracy_measured": false,
+  "physical_latency_measured": false,
+  "publisher_authorized_live_adapter_available": false,
+  "evaluation_score_predicted": false
+}

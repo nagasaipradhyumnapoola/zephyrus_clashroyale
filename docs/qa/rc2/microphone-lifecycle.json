@@ -1,0 +1,8 @@
+{
+  "environment": "Android emulator with host audio disabled",
+  "appops_command_to_observed_recorder_stop_ms": 114,
+  "exact_os_revocation_event_timestamp_known": false,
+  "physical_device": false,
+  "active_recorder_total_pss_kib": 251520,
+  "includes_instrumentation": true
+}

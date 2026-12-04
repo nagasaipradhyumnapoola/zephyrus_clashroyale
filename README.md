@@ -6,7 +6,11 @@
 
 Maintained by [Naga Sai (@nagasaipradhyumnapoola)](https://github.com/nagasaipradhyumnapoola) · Version `1.0.0-rc.2`
 
-ZEPHYRUS (`com.zephyrus.controller`) is a **100% offline, low-latency Android accessibility controller** built for hands-free Clash Royale gameplay using streaming on-device speech recognition (`sherpa-onnx` Zipformer + Silero VAD), INT8 hand-card vision (`card_classifier.onnx`), real-time elixir bar estimation, spatial arena coordinate mapping, and a deterministic **Rust/JNI core (`zephyrus-core`)** with a native **Jetpack Compose** control app and floating live HUD.
+[![CI](https://github.com/nagasaipradhyumnapoola/zephyrus_clashroyale/actions/workflows/ci.yml/badge.svg)](https://github.com/nagasaipradhyumnapoola/zephyrus_clashroyale/actions/workflows/ci.yml)
+
+ZEPHYRUS (`com.zephyrus.controller`) is an **offline Android voice-to-action controller** for PS-AI-01. It combines streaming on-device speech recognition (`sherpa-onnx` Zipformer + Silero VAD), an INT8 hand-card classifier, elixir estimation, spatial arena mapping, and a deterministic **Rust/JNI core** with a native **Jetpack Compose** app and HUD.
+
+**Current release scope:** spoken or typed requests execute in the local Practice Arena simulator. Real Clash Royale actions remain disabled until a publisher-authorized adapter is supplied. Generated-audio and emulator tests verify integration; human speech accuracy, physical ARM64 performance and complete real matches remain unverified. See [test evidence](TEST_REPORT.md) and [evaluation mapping](EVALUATION_EVIDENCE.md).
 
 ---
 
@@ -16,17 +20,17 @@ Built for **PS-AI-01 (Voice-to-Action Clash Royale Controller)** — enabling ac
 
 | PS-AI-01 Requirement | Implementation in ZEPHYRUS | Module(s) |
 |---|---|---|
-| **Offline, sub-second streaming voice recognition** | Streaming Zipformer (`en-2023-06-26` INT8) + Silero VAD (`int8`) with 512 ms circular pre-roll ring, dynamic per-deck hotword biasing, and zero-allocation audio loop | [SpeechService.kt](app/src/main/java/com/zephyrus/controller/speech/SpeechService.kt), [hotwords.txt](app/src/main/assets/hotwords.txt) |
+| **Offline streaming voice recognition** | Zipformer (`en-2023-06-26` INT8) + Silero VAD with a 512 ms pre-roll ring, deck hotwords and reusable PCM buffers; actual acoustic latency targets remain unmeasured | [SpeechService.kt](app/src/main/java/com/zephyrus/controller/speech/SpeechService.kt), [hotwords.txt](app/src/main/assets/hotwords.txt) |
 | **Natural sequential callouts** (*"Drop Valkyrie in the middle, then Fireball the right bridge"*) | Conversational normalization, alias & typo resolution across 100+ cards, sequential command splitter, lane/bridge/king-tower parser, negation/hypothetical rejection | [intent.rs](rust/zephyrus-core/src/intent.rs), [aliases.rs](rust/zephyrus-core/src/aliases.rs) |
 | **Live hand & next-card recognition** | Consolidated ONNX Runtime C shim classifying 4 active hand slots + next card (`103` classifier logits) over double-buffered MediaProjection bitmaps | [ort_bridge.c](rust/zephyrus-core/c_shim/ort_bridge.c), [HandDetector.kt](app/src/main/java/com/zephyrus/controller/detection/HandDetector.kt) |
-| **Elixir bar tracking (`1x` / `2x` / `3x`)** | Color-calibrated pixel elixir estimation with occlusion detection, regeneration tracking, and card cost / Mirror validation | [elixir.rs](rust/zephyrus-core/src/elixir.rs), [validator.rs](rust/zephyrus-core/src/validator.rs) |
+| **Elixir state and affordability** | Pixel estimation with occlusion rejection, regeneration and Mirror validation; Practice supports 1x/2x/3x fixtures. Automatic live phase detection remains incomplete | [elixir.rs](rust/zephyrus-core/src/elixir.rs), [validator.rs](rust/zephyrus-core/src/validator.rs) |
 | **Arena lanes, bridges & coordinate placement** | Resolution-independent spatial calibrator mapping `left_bridge`, `right_bridge`, `center`, `behind_king`, `pocket`, and tile zones | [spatial.rs](rust/zephyrus-core/src/spatial.rs), [CommandRouter.kt](app/src/main/java/com/zephyrus/controller/command/CommandRouter.kt) |
 | **Sequential scheduling & outcome verification** | Deterministic elixir-gated queue, instant `Cancel` / `Stop` cancellation, and post-play verification across hand cycle changes | [scheduler.rs](rust/zephyrus-core/src/scheduler.rs), [verify.rs](rust/zephyrus-core/src/verify.rs) |
 | **Live floating overlay HUD** | Compact & expanded Jetpack Compose HUD showing elixir, last transcript, pending queue, reaction speed (ms), and 1-tap `Emergency Stop` | [ZephyrusHud.kt](app/src/main/java/com/zephyrus/controller/ui/components/ZephyrusHud.kt), [OverlayManager.kt](app/src/main/java/com/zephyrus/controller/overlay/OverlayManager.kt) |
-| **Hands-free UI & TalkBack accessibility** | WCAG 2.2 AA contrast, semantic headings, `LiveRegionMode.Polite` voice/elixir updates, `>= 48.dp` targets, offline Android TTS confirmations | [ACCESSIBILITY.md](ACCESSIBILITY.md), [EchoSpeechManager.kt](app/src/main/java/com/zephyrus/controller/speech/EchoSpeechManager.kt) |
+| **Accessible native controls** | Semantic headings, live regions, switch/radio roles, tested touch targets and text-token contrast, offline TTS confirmations; full TalkBack / hands-free setup acceptance remains open | [ACCESSIBILITY.md](ACCESSIBILITY.md), [EchoSpeechManager.kt](app/src/main/java/com/zephyrus/controller/speech/EchoSpeechManager.kt) |
 | **Fail-closed privacy & offline security** | Zero `INTERNET` permission, `allowBackup="false"`, game-scoped 9-state FSM with monotonic session tokens, Practice Arena isolation | [SECURITY.md](SECURITY.md), [session.rs](rust/zephyrus-core/src/session.rs) |
 
-> **Publisher Scope Boundary:** Live game gesture dispatch requires an explicitly authorized publisher adapter (`CommandRouter.hasVerifiedPublisherAuthorization = false` by default). Out of the box, the entire end-to-end voice, card/elixir/validation, queue scheduling, spoken TTS feedback, and floating HUD pipeline executes live inside the built-in **Practice Arena** (`PracticeSimulator`). No autonomous play or cloud AI is included.
+> **Publisher scope:** `CommandRouter.hasVerifiedPublisherAuthorization = false`. Practice exercises voice/intent, simulated hand/elixir state, validation, ordered scheduling and outcome verification. The Android vision test separately executes five regions through the real ONNX classifier using synthetic pixels; it does not measure real-match recognition accuracy. No autonomous play or cloud inference is included.
 
 ---
 
@@ -35,7 +39,7 @@ Built for **PS-AI-01 (Voice-to-Action Clash Royale Controller)** — enabling ac
 ```mermaid
 flowchart LR
   Voice["AudioRecord + Silero VAD + Zipformer INT8"] --> JNI["Typed Kotlin / JNI Bridge"]
-  Frames["Single-App / Full-Screen MediaProjection + ONNX Vision"] --> JNI
+  Frames["Consent-Based Full-Display MediaProjection + ONNX Vision"] --> JNI
   Text["Practice Arena Command Input"] --> JNI
   JNI --> Rust["Rust zephyrus-core (Intent + Elixir + Spatial + Validator + Scheduler)"]
   Rust --> Sim["Local PracticeSimulator"]
@@ -50,11 +54,12 @@ flowchart LR
 ## Quick Start & APK Selection (`1.0.0-rc.2`)
 
 1. **Choose the right APK** from [GitHub Releases](https://github.com/nagasaipradhyumnapoola/zephyrus_clashroyale/releases):
-   - **Android Phones / Physical Devices (ARM64):** `ZEPHYRUS-v1.0.0-rc.2-arm64-v8a.apk` (`71.4 MB`)
-   - **Windows / Linux PC Emulators (Intel/AMD x86_64):** `ZEPHYRUS-v1.0.0-rc.2-x86_64.apk` (`72.2 MB`)
+   - **Android Phones (ARM64):** `ZEPHYRUS-v1.0.0-rc.2-arm64-v8a.apk` (`75.827 MB`; built/signed, physical execution unverified)
+   - **Windows / Linux PC Emulators (Intel/AMD x86_64):** `ZEPHYRUS-v1.0.0-rc.2-x86_64.apk` (`76.674 MB`; verified on API35 emulator)
    - Minimum OS: Android 9 (API 28) · Target SDK: Android 15 (API 35) · 16 KB page-size aligned (`arm64-v8a`).
 2. **Play End-to-End in Practice Arena:**
    - Open **Practice** tab.
+   - For voice, grant Android's microphone request and explicitly enable **Practice Mic**. Bundled models must load before recording starts; wait for Android's microphone indicator before speaking. The switch represents voice opt-in, not an acoustic-readiness measurement.
    - Try voice commands (toggle **Practice Mic**) or typed commands such as:
      - *"Play Knight on the left, then Fireball the right bridge"*
      - *"Drop Valkyrie in the middle, then Fireball the right bridge"*
@@ -62,7 +67,7 @@ flowchart LR
    - Toggle **Expand** on the floating **Practice HUD** to watch live elixir regeneration, hand cycling, play logs, queue counts, and verification status.
 3. **Device Setup (Optional Permissions for Live Scope):**
    - **Accessibility Service** (sideloaded Android 13+: enable *Allow restricted settings* in App Info first).
-   - **Screen Capture Consent** (supports both *"A single app"* and *"Entire screen"* on Android 14+).
+   - **Screen Capture Consent:** full-display sharing, paused outside eligible game scope. Single-app and split-screen capture are unsupported because source/layout validation is incomplete.
    - **Microphone, Notifications, Screen Overlay, and Offline System TTS Voice**.
 
 ---
@@ -82,8 +87,20 @@ flowchart LR
 - [ARCHITECTURE.md](ARCHITECTURE.md) · [RUST_CORE.md](RUST_CORE.md) · [ENGINES.md](ENGINES.md)
 - [VOICE_PIPELINE.md](VOICE_PIPELINE.md) · [VISION_PIPELINE.md](VISION_PIPELINE.md) · [LIFECYCLE.md](LIFECYCLE.md)
 - [ACCESSIBILITY.md](ACCESSIBILITY.md) · [SECURITY.md](SECURITY.md) · [PRIVACY.md](PRIVACY.md)
+- [EVALUATION_EVIDENCE.md](EVALUATION_EVIDENCE.md) — six evaluation areas with implementation, evidence and remaining limits
 - [TEST_REPORT.md](TEST_REPORT.md) · [BENCHMARK_REPORT.md](BENCHMARK_REPORT.md) · [APK_SIZE_REPORT.md](APK_SIZE_REPORT.md)
 - [BUILD.md](BUILD.md) · [RELEASE_INSTRUCTIONS.md](RELEASE_INSTRUCTIONS.md) · [CHANGELOG.md](CHANGELOG.md)
+
+## Real release screenshots
+
+Captured from the signed APK on the isolated Android emulator, with focused-window checks. [All screenshots](docs/screenshots/rc2).
+
+<p>
+<img src="docs/screenshots/rc2/01-home.png" alt="ZEPHYRUS home and explicit game-action boundary" width="220">
+<img src="docs/screenshots/rc2/03-practice.png" alt="Local Practice Arena, microphone off by default" width="220">
+<img src="docs/screenshots/rc2/04b-hud-expanded.png" alt="Expanded native HUD showing a verified simulator placement" width="220">
+<img src="docs/screenshots/rc2/05-voice.png" alt="Offline voice output modes and controls" width="220">
+</p>
 
 ## Provenance & Licenses
 

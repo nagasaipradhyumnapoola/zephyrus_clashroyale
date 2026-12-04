@@ -5,6 +5,8 @@ HANDOFF.md
 build/
 app/build/
 .gradle/
+.kotlin/
+__pycache__/
 *.apk
 *.jks
 *.keystore

@@ -6,7 +6,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.lifecycle.Lifecycle
-import com.google.gson.JsonParser
+import org.json.JSONObject
 import com.zephyrus.controller.data.SettingsRepository
 import com.zephyrus.controller.lifecycle.SentinelController
 import com.zephyrus.controller.nativecore.ZephyrusNative
@@ -52,11 +52,11 @@ class ComposeFlowTest {
         compose.onNodeWithTag("practice_command").performScrollTo().performTextReplacement("Play Knight on the left")
         compose.onNodeWithText("Run in Practice Arena").performScrollTo().performClick()
         compose.waitUntil(15_000) {
-            JsonParser.parseString(ZephyrusNative.getSimulatorSnapshotJson()).asJsonObject
-                .getAsJsonArray("play_log")?.size() == 1
+            JSONObject(ZephyrusNative.getSimulatorSnapshotJson())
+                .optJSONArray("play_log")?.length() == 1
         }
-        val snapshot = JsonParser.parseString(ZephyrusNative.getSimulatorSnapshotJson()).asJsonObject
-        assertEquals("Knight", snapshot.getAsJsonArray("play_log")[0].asJsonObject["card"].asString)
+        val snapshot = JSONObject(ZephyrusNative.getSimulatorSnapshotJson())
+        assertEquals("Knight", snapshot.getJSONArray("play_log").getJSONObject(0).getString("card"))
         capture("04-practice-executed")
         compose.onNodeWithContentDescription("Expand HUD").performScrollTo()
         capture("04a-hud-compact")

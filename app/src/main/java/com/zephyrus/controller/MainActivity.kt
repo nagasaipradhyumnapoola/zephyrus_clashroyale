@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
+import android.media.projection.MediaProjectionConfig
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -69,6 +70,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var mediaProjectionLauncher: ActivityResultLauncher<Intent>
     private lateinit var settingsRepo: SettingsRepository
     private val appScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private val controllerFocusOwner = Any()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -159,12 +161,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        SentinelController.onControllerWindowFocusChanged(controllerFocusOwner, hasWindowFocus())
         refreshPermissionStates()
         SentinelController.onForegroundPackageChanged(packageName)
     }
 
     override fun onStop() {
         super.onStop()
+        SentinelController.onControllerWindowFocusChanged(controllerFocusOwner, false)
         // Practice may run without Accessibility. Revoke it when our activity leaves.
         if (!isChangingConfigurations && SentinelController.snapshot.value.foregroundPackage == packageName) {
             SentinelController.onForegroundPackageChanged("")
@@ -172,12 +176,17 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        SentinelController.onControllerWindowFocusChanged(controllerFocusOwner, false)
         suspendVisiblePractice()
         super.onPause()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        SentinelController.onControllerWindowFocusChanged(
+            controllerFocusOwner,
+            hasFocus && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+        )
         if (!hasFocus) suspendVisiblePractice()
     }
 
@@ -185,6 +194,9 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             super.onTopResumedActivityChanged(isTopResumedActivity)
         }
+        SentinelController.onControllerWindowFocusChanged(controllerFocusOwner,
+            isTopResumedActivity && hasWindowFocus() &&
+                lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
         if (!isTopResumedActivity) suspendVisiblePractice()
     }
 
@@ -260,8 +272,12 @@ class MainActivity : ComponentActivity() {
     fun startScreenCapture() {
         if (ScreenCaptureService.instance != null) return
         val pm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        // Let Android 14+ users choose either a single app (e.g. Clash Royale) or entire screen.
-        mediaProjectionLauncher.launch(pm.createScreenCaptureIntent())
+        // Foreground ownership identifies a full-display source. An arbitrary app-window
+        // source has no public package-identity API and may keep showing a different app.
+        val consent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            pm.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+        } else pm.createScreenCaptureIntent()
+        mediaProjectionLauncher.launch(consent)
     }
 
     fun startSpeechService() {
@@ -324,6 +340,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        SentinelController.onControllerWindowFocusChanged(controllerFocusOwner, false)
         super.onDestroy()
         overlayManager?.hide()
         HandDetector.stopScanning()

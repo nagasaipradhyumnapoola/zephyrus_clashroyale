@@ -26,6 +26,15 @@ Pop-Location
 .\gradlew.bat :app:assembleReleaseAndroidTest -PqaBuildType=release --max-workers=2 --console=plain
 ```
 
-testDebugUnitTest currently reports NO-SOURCE, not passing JVM test coverage. Kotlin/JNI, lifecycle, model and Compose tests live under app/src/androidTest.
+`testDebugUnitTest` runs 10 JVM tests, including actual production-token contrast. JNI, lifecycle, model, system-consent and Compose tests live under `app/src/androidTest` (40 tests). See TEST_REPORT.md for measured results.
 
-The current bootstrap uses scripts/offline_assets.json to pin model/native URLs, sizes and SHA256 values. scripts/verify_offline_assets.ps1 runs before Gradle preBuild and rejects missing or changed dependencies. A clean asset restore and missing/corrupt fixtures were tested; see CURRENT_CHECKPOINT.md for the current Android failures and unverified release/device gates. Model-specific licensing/provenance still requires review.
+The bootstrap uses scripts/offline_assets.json to pin URLs, sizes and SHA256 values. scripts/verify_offline_assets.ps1 runs before Gradle preBuild and rejects missing or changed dependencies. Pinned text assets have canonical LF bytes via .gitattributes so Windows and Linux checks agree. `python scripts/verify_source_contracts.py` validates committed identities without downloading weights; actual APK builds verify all 14 runtime/support inputs. Use the PowerShell bootstrap for the supported Windows build; the shell bootstrap is historical.
+
+Release instrumentation is a separate APK. Its calls into app libraries are outside the app shrinker's reachability graph. `app/proguard-instrumentation-api.pro` preserves the AndroidX types actually referenced by the compiled tests. Regenerate after test/library changes using the matching mapping/test APK, then rebuild and rerun both:
+
+```powershell
+python scripts/generate_instrumentation_keeps.py app/build/outputs/apk/androidTest/release/app-release-androidTest.apk app/build/outputs/mapping/release/mapping.txt app/proguard-instrumentation-api.pro
+python scripts/audit_apk.py app/build/outputs/apk/release/app-arm64-v8a-release.apk --verify-offline-assets --output APK_AUDIT-arm64-v8a.json
+```
+
+API keeps trade some shrinking for same-artifact test compatibility; they do not establish a performance improvement. The APK audit verifies packaged model/support digests, ABI sizes and ARM64 ELF load-segment alignment. Also run Android `apksigner verify` and `zipalign -c -P 16 4` against the delivered bytes. See MODEL_LICENSES.md for model provenance.

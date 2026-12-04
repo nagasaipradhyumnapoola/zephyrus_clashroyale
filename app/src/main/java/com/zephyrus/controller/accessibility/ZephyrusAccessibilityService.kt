@@ -59,6 +59,11 @@ class ZephyrusAccessibilityService : AccessibilityService() {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
                 val pkg = event.packageName?.toString().orEmpty()
                 if (pkg != currentForegroundPackage) {
+                    // Starting AudioRecord can show a System UI privacy indicator without
+                    // taking focus. Our own Activity supplies independent focus evidence.
+                    // Actual focus loss still suspends Practice from Activity callbacks;
+                    // the live-game path continues to fail closed on every System UI event.
+                    if (pkg == "com.android.systemui" && SentinelController.hasFocusedPracticeWindow()) return
                     val isTypedPracticeIme = SentinelController.snapshot.value.practiceMode &&
                         !SentinelController.practiceMicActive.value &&
                         SentinelController.snapshot.value.foregroundPackage == packageName &&

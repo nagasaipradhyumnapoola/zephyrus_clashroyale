@@ -17,7 +17,8 @@ object ZephyrusColors {
 
     val TextPrimary = Color(0xFFF4F4F5)
     val TextSecondary = Color(0xFFA1A1AA)
-    val TextMuted = Color(0xFF71717A)
+    // Normal-size captions need >= 4.5:1 even on the lightest pressed surface.
+    val TextMuted = Color(0xFF92929E)
 
     val CrestPrimary = Color(0xFFF4F4F5)
     val Accent = Color(0xFF38BDF8)

@@ -1,0 +1,439 @@
+{
+  "scope": "Standalone signed APK, foreground voice-armed idle emulator; no host audio",
+  "requested_seconds": 1800,
+  "physical_device": false,
+  "speech_or_gameplay_accuracy_measured": false,
+  "samples": [
+    {
+      "elapsed_seconds": 1.264,
+      "pid": "16522",
+      "pss_kib": 247773,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+1m32s785ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 17.008,
+      "pid": "16522",
+      "pss_kib": 246733,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+1m48s591ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 32.824,
+      "pid": "16522",
+      "pss_kib": 246737,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+2m4s305ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 48.553,
+      "pid": "16522",
+      "pss_kib": 246733,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+2m20s125ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 64.361,
+      "pid": "16522",
+      "pss_kib": 246625,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+2m35s866ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 80.13,
+      "pid": "16522",
+      "pss_kib": 246625,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+2m51s697ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 95.86,
+      "pid": "16522",
+      "pss_kib": 246625,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+3m7s408ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 111.789,
+      "pid": "16522",
+      "pss_kib": 246629,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+3m23s333ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 127.533,
+      "pid": "16522",
+      "pss_kib": 246625,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+3m39s66ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 143.358,
+      "pid": "16522",
+      "pss_kib": 246629,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+3m54s853ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 160.438,
+      "pid": "16522",
+      "pss_kib": 246641,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+4m11s945ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 176.359,
+      "pid": "16522",
+      "pss_kib": 246629,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+4m27s810ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 192.237,
+      "pid": "16522",
+      "pss_kib": 246625,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+4m43s714ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 208.201,
+      "pid": "16522",
+      "pss_kib": 246625,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+4m59s685ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 224.142,
+      "pid": "16522",
+      "pss_kib": 246625,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+5m15s610ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 240.12,
+      "pid": "16522",
+      "pss_kib": 246629,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+5m31s573ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 256.06,
+      "pid": "16522",
+      "pss_kib": 246625,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+5m47s494ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 272.077,
+      "pid": "16522",
+      "pss_kib": 246629,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+6m3s531ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 287.982,
+      "pid": "16522",
+      "pss_kib": 246629,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+6m19s475ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 303.894,
+      "pid": "16522",
+      "pss_kib": 246629,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+6m35s405ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 319.784,
+      "pid": "16522",
+      "pss_kib": 246629,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+6m51s258ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 335.742,
+      "pid": "16522",
+      "pss_kib": 246629,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+7m7s217ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 351.676,
+      "pid": "16522",
+      "pss_kib": 246625,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+7m23s107ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 367.646,
+      "pid": "16522",
+      "pss_kib": 246605,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+7m39s101ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 383.544,
+      "pid": "16522",
+      "pss_kib": 246601,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+7m55s43ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 399.458,
+      "pid": "16522",
+      "pss_kib": 246601,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+8m10s910ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 415.38,
+      "pid": "16522",
+      "pss_kib": 246601,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+8m26s834ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 431.312,
+      "pid": "16522",
+      "pss_kib": 246605,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+8m42s752ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 447.93,
+      "pid": "16522",
+      "pss_kib": 246696,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+8m59s26ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 464.304,
+      "pid": "16522",
+      "pss_kib": 246696,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+9m15s452ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 480.368,
+      "pid": "16522",
+      "pss_kib": 246692,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+9m31s701ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 496.315,
+      "pid": "16522",
+      "pss_kib": 246692,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+9m47s763ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 512.516,
+      "pid": "16522",
+      "pss_kib": 246692,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+10m3s805ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 528.484,
+      "pid": "16522",
+      "pss_kib": 246696,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+10m19s930ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 544.409,
+      "pid": "16522",
+      "pss_kib": 246688,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+10m35s877ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 560.551,
+      "pid": "16522",
+      "pss_kib": 246692,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+10m51s980ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 576.515,
+      "pid": "16522",
+      "pss_kib": 246692,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+11m7s982ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 592.443,
+      "pid": "16522",
+      "pss_kib": 246692,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+11m23s953ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 608.368,
+      "pid": "16522",
+      "pss_kib": 246692,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+11m39s853ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 624.294,
+      "pid": "16522",
+      "pss_kib": 246692,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+11m55s743ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 640.379,
+      "pid": "16522",
+      "pss_kib": 246692,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+12m11s678ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 656.27,
+      "pid": "16522",
+      "pss_kib": 246692,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+12m27s768ms ago (running)"
+    },
+    {
+      "elapsed_seconds": 672.231,
+      "pid": "16522",
+      "pss_kib": 246692,
+      "foreground": true,
+      "speech_service": true,
+      "recorder_appop_running": true,
+      "accessibility_enabled": true,
+      "record_audio_appop": "Uid mode: RECORD_AUDIO: foreground\nRECORD_AUDIO: allow; time=+12m43s654ms ago (running)"
+    }
+  ],
+  "elapsed_seconds": 672.231
+}

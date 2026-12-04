@@ -1,3 +1,15 @@
+# ZEPHYRUS progress
+
+## Independent RC2 audit — 2026-12-05
+- Resumed clean committed Antigravity state 2848fbe. No reset/reimplementation; baseline and prior work preserved.
+- Reproduced and fixed stale speech, caption contrast, CI checksum/counting, release test linkage and standalone SystemUI privacy-indicator suspension.
+- Final code: Rust35/35 + clean Clippy, JVM10/10, Debug40/40 (135.676s), signed Release40/40 (81.720s), lint0 errors/30 warnings.
+- ARM64 75,826,973 bytes; x86_64 76,674,342 bytes. Signature/alignment/10 packaged asset digests pass. Real eight-screen/HUD screenshots inspected.
+- Standalone signed-APK idle voice observation is running for 30 minutes with Accessibility enabled through real Settings/Allow. It is not human speech or gameplay evidence.
+- Source/checksum/evidence delivery and GitHub publication are being finalized. Physical/live-game/human acceptance remains open; no numeric evaluator score is claimed.
+
+## Historical sessions
+
 # Progress Log
 
 ## Save-and-push checkpoint — 2026-12-04

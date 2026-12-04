@@ -592,6 +592,16 @@ impl ZephyrusEngine {
         if require_audio && !self.session.is_audio_capture_allowed() {
             return Err("Speech input is no longer authorized");
         }
+        // Apply provenance checks under the same mutex as session validation. Queue TTL
+        // starts at dispatch, so it cannot detect an old callback arriving in this session.
+        if require_audio && (speech_onset_ms == 0
+            || speech_endpoint_ms < speech_onset_ms
+            || speech_endpoint_ms > now_ms
+            || now_ms.saturating_sub(speech_endpoint_ms) > 1200
+            || speech_endpoint_ms.saturating_sub(speech_onset_ms) >= 15_000
+            || recognition_ms > now_ms.saturating_sub(speech_endpoint_ms)) {
+            return Err("Speech timing is invalid or older than 1200 ms; repeat the command");
+        }
         Ok(self.handle_spoken_transcript(raw_transcript, deck_cards, speech_onset_ms,
             speech_endpoint_ms, recognition_ms, now_ms))
     }
@@ -1006,6 +1016,28 @@ mod tests {
         assert!(engine.handle_transcript_for_session(current, false, "Knight left", &deck,
             0, 0, 0, 1030).unwrap().dispatched_plan.is_some());
         assert_eq!(engine.simulator.play_log.len(), 1);
+    }
+
+    #[test]
+    fn same_session_delayed_or_invalid_speech_cannot_create_fresh_commands() {
+        for (onset, endpoint, recognition, now) in [
+            (900, 980, 20, 3000), // delayed callback in the same eligible session
+            (990, 980, 20, 1010), // reversed speech boundaries
+            (900, 1020, 20, 1010), // future speech end
+            (0, 0, 0, 1010), // missing voice provenance
+            (900, 980, 40, 1010), // recognition completion in the future
+        ] {
+            let (mut engine, deck) = practice_engine(7.0);
+            let sid = engine.session.current_session_id();
+            assert!(engine.handle_transcript_for_session(sid, true, "Knight left", &deck,
+                onset, endpoint, recognition, now).is_err(), "invalid voice times were accepted");
+            assert!(engine.simulator.play_log.is_empty());
+            assert!(engine.scheduler.pending_list().is_empty());
+        }
+        let (mut engine, deck) = practice_engine(7.0);
+        let sid = engine.session.current_session_id();
+        assert!(engine.handle_transcript_for_session(sid, true, "Knight left", &deck,
+            900, 980, 20, 1010).unwrap().dispatched_plan.is_some());
     }
 
     #[test]

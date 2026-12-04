@@ -1,30 +1,41 @@
-# Test report — 2026-12-04
+# RC2 test report — 2026-12-05
 
-## Latest work-in-progress checkpoint
+Current candidate: `1.0.0-rc.2`. This report supersedes the RC1 and 52ce69a work-in-progress results; those revisions remain in Git history. It records executed checks, not a claim of complete physical/gameplay acceptance.
 
-The latest current-source debug build passed, but the complete Android run had **36 tests and four failures in 76.561 seconds**. Rust has **34 passing host tests** and clean Clippy. An earlier seven-phrase generated-audio test and an independent actual emulator recorder lifecycle test passed; the subsequent faster endpoint configuration regressed word endings. See [CURRENT_CHECKPOINT.md](CURRENT_CHECKPOINT.md) for the four failures. Results below describe earlier RC1 revisions unless explicitly stated otherwise; they do not certify the current candidate.
+| Check | Actual result | Evidence / scope |
+|---|---|---|
+| Rust host suite | 35 passed, 0 failed | Deterministic intent/session/state/scheduler/verifier tests; Clippy all targets with warnings denied also passes |
+| JVM unit suite | 10 passed, 0 failed | Speech/echo timeline, metadata/security contracts and production-token contrast |
+| Android Lint | 0 errors, 30 warnings | Warnings remain, including dependency/target recommendations and platform/static diagnostics |
+| Debug Android suite | 40/40 passed in 135.676 s | API35 x86_64 emulator |
+| Signed R8 Release suite | 40/40 passed in 81.720 s | Actual signed release APK; same binary as x86_64 download |
+| Pinned offline inputs | 14/14 verified | SHA256 and sizes; committed text bytes agree on Windows and reconstructed LF checkout |
+| Packaged models/support assets | 10/10 per APK verified | Read from delivered ZIP bytes, not inferred from build inputs |
+| Native vision | Five ROI calls succeed | Actual Android ONNX C/JNI runtime, synthetic pixels; no real-card accuracy claim |
+| Consent flow | Grant/deny/idle/Emergency Stop pass | Real Android MediaProjection consent UI, no permission bypass |
+| Recorder lifecycle | Pass | Actual AudioRecord; focused SystemUI indicator preserves Practice; withdrawn ownership, UID AppOps revoke and visible pause stop it; focus/regrant alone do not restart |
+| Simulator stress | 500 scenarios, 1000 verified actions, 500 cancellations | Exact ordering/outcomes asserted; not a complete match |
+| Standalone idle voice continuity | Running; not yet counted as a pass | Accessibility enabled through Settings + Allow, no instrumentation, host audio disabled |
 
-## Prerelease decision
+## Spoken fixture results
 
-The user explicitly prioritized releasing the APK before remaining tests. The release is marked experimental/prerelease. Known failures remain visible; no final-APK end-to-end pass is claimed.
+Eight offline Android TTS-generated phrases pass through the real bundled Zipformer/VAD model configuration and native simulator assertions: Knight left; Fireball right bridge; Cancel; hand query; elixir query; negated play; Stop; ordered Knight/Fireball sequence. See [actual transcripts](docs/qa/rc2/generated-speech.txt). Alias normalization accepts `night` as Knight. Raw word accuracy is not inferred from semantic success.
 
-## Observed results
+The generated-file replay uses a test replay loop and typed simulator timing, while a separate test exercises real recorder callbacks/lifecycle. This is integration evidence, not an end-to-end human acoustic corpus or microphone-to-game benchmark. Quiet prefixes beyond the finite pre-roll, accents, game sound and real-room echo remain acceptance work.
 
-- Fresh final Rust source: **33 passed, 0 failed**; Clippy all targets with warnings denied passed. Logs: rust-final.log / clippy-final.log in release evidence.
-- Parser fixtures include 51 supported and 24 safety-negative transcripts; this is not acoustic speech accuracy.
-- Earlier debug Android run on lens-test API35 x86_64: **26 passed in 38.337 seconds**, including navigation, typed execution, lifecycle/JNI, model silence inference and HUD semantics. This predates the latest changes.
-- Those screenshots were rejected because unrelated emulator error dialogs obscured them. A separate clean QA AVD and focused-window screenshot check replaced that evidence path.
-- Subsequent clean debug run: **28 tests, 3 failures**. Screenshot active-root API returned null; test now checks WindowManager focus. Stress asserted display wording; now checks structured verification evidence. Both fixes await rerun.
-- The third failure is a **genuine speech failure**: generated offline phrases became fragments such as 't on the left', 'ulight bridge' and 'l'. Expected card deployments did not occur. Upstream reference speech also lost its beginning across Android and Windows. No production model/configuration workaround was accepted.
-- A later debug app/test compilation succeeded after Echo fixes. The three new Echo tests were compiled but not executed.
-- Full lint at an earlier source revision completed with **0 errors and 30 warnings**. The final release build runs its normal release-vital checks; full final lint rerun is deferred.
+## Defects found and closed during this audit
 
-## Deferred after APK publication
+- Reproduced old same-session speech dispatch, added an initially failing regression and atomic native timing rejection.
+- Found non-focused SystemUI microphone privacy UI stopping a real standalone Practice recorder. Added a failing recorder regression, owner-bound Activity focus proof, negative ownership/focus recovery checks and reverified the full suites.
+- Found failing CI section/file counting and Windows/LF digest disagreement; fixed canonical assets and strict cross-platform verification.
+- Found muted caption contrast below 4.5:1; actual production-token regression fails before and passes after the palette correction.
+- Traced release test linkage failures through R8 mapping. Preserved the tests' referenced AndroidX API types; the UI test now uses platform JSONObject for assertions rather than an app-internal stripped Gson getter. Assertions and minification remain enabled.
+- Independently verified Antigravity's command endpoint, silence gate, class-count/HUD harness and idle-consent changes. Arbitrary single-app sharing was withheld because source identity was unverified; full-display, full-screen use is the supported scope.
 
-Actual minified-release instrumentation; all unobscured final screenshots; 500-scenario/1000-action simulator stress; actual emulator microphone/AppOps/focus lifecycle; native five-ROI ONNX inference; newest echo/settings/JNI cases; speech-pipeline repair.
+## Conditions and remaining gates
 
-## Environment boundary
+Windows/JDK17; isolated `zephyrus-qa` Android15/API35 x86_64 emulator, 720x1600 display, host audio disabled. Host memory/CPU contention affects timings. Real screenshots cover eight screens, typed execution and compact/expanded HUD; the screenshot test checks focused-window ownership and the images were visually inspected.
 
-Windows host; Android15/API35 x86_64 emulators. Clean zephyrus-qa uses host GPU, 720x1600 logical display / density280, host audio disabled and airplane mode enabled. Host memory pressure affected early emulator boot and caused unrelated system ANRs; timings are not physical-device benchmarks.
+No physical ARM64 execution, representative human/accent accuracy, full TalkBack conformance, real-match card/elixir accuracy, real speech latency, thermal or publisher-authorized live-game action test is claimed. The local simulator models hand cycling, elixir and requested placements, not an opponent or complete Clash Royale match. Live actions stay disabled. Release is a prerelease.
 
-No physical ARM64, human microphone/echo, live-match vision, acoustic latency, 30-minute stability or publisher-authorized game action test passed. The local simulator models hand cycling, elixir and requested deployments; it is not a complete Clash Royale match.
+[Structured results](docs/qa/rc2/validation.json) · [Debug log](docs/qa/rc2/android-debug.txt) · [Release log](docs/qa/rc2/android-release.txt)

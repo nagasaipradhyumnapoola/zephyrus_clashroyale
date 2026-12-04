@@ -1,0 +1,13 @@
+{
+  "environment": "Android x86_64 emulator; typed JNI simulator",
+  "scenarios": 500,
+  "verified_actions": 1000,
+  "cancel_checks": 500,
+  "wall_duration_ms": 972,
+  "typed_two_action_roundtrip_median_us": 327,
+  "typed_two_action_roundtrip_p95_us": 1794,
+  "pss_before_kib": 84433,
+  "pss_after_kib": 77591,
+  "speech_latency_measured": false,
+  "physical_device": false
+}

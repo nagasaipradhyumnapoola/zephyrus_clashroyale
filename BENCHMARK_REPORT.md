@@ -1,21 +1,28 @@
-# Benchmark report
+# RC2 benchmark report — 2026-12-05
 
-No historical baseline latency is reused as a result. RC1 ARM64 package size is **56,201,289 bytes**, with signatures/checksums verified. Runtime benchmarks and the latest emulator stress run are deferred at the user's request; this is not an ARM64 gameplay benchmark.
+Actual measurements only. Typed JNI, generated file audio, standalone idle recording and physical gameplay are separate scopes.
 
-| Requirement | Target | Evidence boundary |
-|---|---|---|
-| Offline ARM64 APK | <=80,000,000 bytes; stretch <=50,000,000 | RC1 56,201,289 bytes: primary target met, stretch not met |
-| Speech-end to action | Median <=350 ms / P95 <=600 ms | Physical/acoustic unmeasured; estimated VAD endpoint includes endpoint/decode delay |
-| Speech-end to verified | Median <=700 ms / P95 <=1200 ms, excluding waits | Physical unmeasured; current telemetry also needs intentional waits separated for this acceptance comparison |
-| Intent accuracy | >=97% | 75 deterministic fixtures in the passing 33-test host suite; no held-out acoustic corpus |
-| Card and elixir | >=98% each | No labeled live-match corpus |
-| Simulator verification | >=99% | Scenario tests, plus final stress results; no complete-match claim |
-| Ordering/cancel/stale | 100% defined suite | Tested logical cases; not universal proof |
-| Unintended action | Target zero | Safety-negative fixtures; no general speech guarantee |
-| RAM | <=250 MB | Final emulator samples have narrow scope; physical peak unmeasured |
-| Stability | 30 minutes | Full real-time device run pending |
-| Foreground-loss suspension | <=500 ms from event | Synthetic gate tests; loaded device event timing pending |
+| Measurement | Observed value | Conditions |
+|---|---:|---|
+| ARM64 signed APK | 75,826,973 bytes / 75.827 MB | <=80,000,000-byte target met; <=50 MB stretch not met |
+| x86_64 signed APK | 76,674,342 bytes / 76.674 MB | Emulator package |
+| Typed two-action JNI round trip median / P95 | 327 / 1794 microseconds | 500 deterministic scenarios; excludes recording/ASR/rendering/real gestures |
+| Stress wall time | 972 ms | 1000 actions and 500 cancel checks |
+| Stress process PSS before / after | 84433 / 77591 KiB | Instrumented emulator, typed simulator |
+| Command-to-observed recorder stop | 114 ms | One actual UID AppOps revoke case; exact OS event time unknown |
+| Active recorder process PSS | 251520 KiB | Includes instrumentation; not a physical RAM result |
+| Standalone voice observation | Running; not yet counted as a pass | Idle foreground Practice with recorder and Accessibility active, no host audio |
+| Observed standalone PSS peak so far | 247,773 KiB / 253.720 MB / 241.966 MiB | Emulator; sampled, not a universal peak or physical result |
 
-The recognizer currently uses 550 ms trailing silence. That alone makes a <=350 ms median acoustic endpoint-to-action target doubtful; reducing the endpoint threshold requires measured accuracy/latency tradeoff tests, not changing reported timestamps.
+The observed emulator PSS exceeds a 250,000,000-byte interpretation of the RAM target. No <=250 MB physical RAM claim is made. A 30-minute idle recording observation does not establish 30 minutes of live gameplay, acoustic load or thermal stability.
 
-Generated speech tests prove integration only. Typed JNI simulator round-trip timing excludes capture, speech recognition, rendering and game gestures and must be labeled accordingly.
+## Unmeasured acceptance targets
+
+- Human speech-end to action: median <=350 ms / P95 <=600 ms.
+- Human speech-end to verified outcome: median <=700 ms / P95 <=1200 ms, excluding intentional waits.
+- Intent >=97% and real-match card/elixir >=98% each on defined held-out corpora.
+- Physical event-to-suspension <=500 ms and representative 30-minute physical stability.
+
+RC2 uses 400 ms trailing-silence endpointing plus VAD and decode. A <=350 ms acoustic median is therefore not established. Recorder sample-clock/VAD endpoints are estimates; typed fixtures produce no speech latency samples. No historical ~170 ms figure is reused.
+
+[Raw stress metrics](docs/qa/rc2/simulator-stress.json) · [Recorder metrics](docs/qa/rc2/microphone-lifecycle.json) · [Standalone observation](docs/qa/rc2/standalone-voice-soak.json)

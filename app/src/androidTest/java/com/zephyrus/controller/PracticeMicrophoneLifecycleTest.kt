@@ -2,6 +2,7 @@ package com.zephyrus.controller
 
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.view.accessibility.AccessibilityEvent
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -10,6 +11,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.zephyrus.controller.lifecycle.SentinelController
 import com.zephyrus.controller.nativecore.ZephyrusNative
 import com.zephyrus.controller.speech.SpeechService
+import com.zephyrus.controller.accessibility.ZephyrusAccessibilityService
+import com.zephyrus.controller.command.CommandRouter
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
@@ -25,6 +28,18 @@ class PracticeMicrophoneLifecycleTest {
         instrumentation.uiAutomation.executeShellCommand(command)
     ).bufferedReader().use { it.readText() }
 
+    private fun sendWindowEvent(pkg: String) = compose.runOnUiThread {
+        @Suppress("DEPRECATION")
+        val event = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
+        try {
+            event.packageName = pkg
+            ZephyrusAccessibilityService().onAccessibilityEvent(event)
+        } finally {
+            @Suppress("DEPRECATION")
+            event.recycle()
+        }
+    }
+
     @Test fun permissionRevocationAndVisiblePauseStopActualRecorder() {
         val pkg = instrumentation.targetContext.packageName
         try {
@@ -37,7 +52,37 @@ class PracticeMicrophoneLifecycleTest {
             assertTrue("Recorder must remain active after its worker begins reading", SpeechService.instance?.isActivelyListening() == true)
             val activeMemory = android.os.Debug.MemoryInfo()
             android.os.Debug.getMemoryInfo(activeMemory)
-            val activeSession = ZephyrusNative.currentSessionId()
+            var activeSession = ZephyrusNative.currentSessionId()
+            assertTrue("Practice must own a real resumed focused window", SentinelController.hasFocusedPracticeWindow())
+            assertTrue(compose.activity.hasWindowFocus())
+            assertTrue(compose.activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+            // A non-focus-taking System UI privacy indicator is not foreground loss.
+            sendWindowEvent(pkg) // establish the accessibility cache; do not accidentally skip a duplicate
+            sendWindowEvent("com.android.systemui")
+            assertTrue("A privacy indicator must not revoke a still-focused Practice session",
+                ZephyrusNative.isSessionEligible(activeSession))
+            assertTrue(SpeechService.instance?.isActivelyListening() == true)
+
+            val lostOwner = Any()
+            compose.runOnUiThread {
+                SentinelController.onControllerWindowFocusChanged(lostOwner, true)
+                SentinelController.onControllerWindowFocusChanged(lostOwner, false)
+            }
+            sendWindowEvent("com.android.systemui")
+            compose.waitUntil(5000) { SpeechService.instance?.isActivelyListening() != true }
+            assertFalse("Without focused ownership, the same event must revoke Practice", ZephyrusNative.isSessionEligible(activeSession))
+            compose.runOnUiThread { compose.activity.onWindowFocusChanged(true) }
+            assertFalse("Focus recovery must not restart Practice", SentinelController.snapshot.value.practiceMode)
+            assertFalse(ZephyrusNative.isAudioAllowed())
+            // Explicitly resume exactly as the visible Practice controls do.
+            compose.runOnIdle {
+                SentinelController.setPracticeMode(true)
+                ZephyrusNative.startSimulatorJson(CommandRouter.deckCards, 7)
+                SentinelController.setPracticeMicrophoneEnabled(true)
+            }
+            compose.waitUntil(30_000) { SpeechService.instance?.isActivelyListening() == true }
+            activeSession = ZephyrusNative.currentSessionId()
+            android.os.Debug.getMemoryInfo(activeMemory)
             val started = SystemClock.elapsedRealtime()
             shell("appops set --uid $pkg RECORD_AUDIO ignore")
             assertTrue("The OS must confirm revocation before testing the controller",

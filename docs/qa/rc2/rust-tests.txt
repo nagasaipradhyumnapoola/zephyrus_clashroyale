@@ -1,0 +1,47 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.94s
+     Running unittests src\lib.rs (target\debug\deps\zephyrus_core-6a9deda5216c0374.exe)
+
+running 35 tests
+test engine::tests::live_verification_confirms_hand_cycle_and_times_out_without_blind_retry ... ok
+test engine::tests::frame_guard_rejects_old_tokens_old_timestamps_and_practice_frames ... ok
+test engine::tests::spoken_transcript_requires_audio_but_current_typed_input_does_not ... ok
+test engine::tests::missing_slot_observation_cannot_falsely_verify_a_play ... ok
+test engine::tests::feedback_setting_cannot_activate_resources_or_accept_unknown_modes ... ok
+test engine::tests::oversized_sequence_is_rejected_without_partial_queueing ... ok
+test engine::tests::cancellation_and_session_exit_reject_pending_work ... ok
+test engine::tests::pause_immediately_discards_pending_work_before_resume ... ok
+test engine::tests::restarting_simulator_discards_old_pending_commands ... ok
+test engine::tests::feedback_setting_changes_responses_without_a_spoken_mode_command ... ok
+test engine::tests::bare_stop_disables_practice_and_discards_pending_commands ... ok
+test engine::tests::sequential_scenario_preserves_order_tracks_elixir_and_verifies ... ok
+test session::tests::activates_only_in_clash_royale_and_invalidates_on_exit ... ok
+test engine::tests::duplicate_overflow_ttl_expiry_and_gesture_cancellation ... ok
+test session::tests::microphone_revocation_rotates_practice_token_even_when_typed_mode_stays_eligible ... ok
+test session::tests::lock_screen_pauses_and_blocks_audio ... ok
+test session::tests::revoking_permission_during_match_suspends_immediately ... ok
+test engine::tests::stale_transcript_cannot_be_relabelled_as_current_typed_practice ... ok
+test session::tests::pause_lock_and_battle_end_rotate_active_tokens ... ok
+test session::tests::practice_mode_requires_zephyrus_foreground ... ok
+test engine::tests::visual_change_cannot_verify_before_gesture_ack_and_missing_ack_times_out ... ok
+test engine::tests::stop_companion_deactivates_simulator_and_invalidates_observation ... ok
+test intent::tests::parses_sequential_scenario_in_exact_order ... ok
+test session::tests::standby_outside_clash_royale_blocks_audio ... ok
+test session::tests::subsystem_error_blocks_practice_audio ... ok
+test engine::tests::typed_fixture_actions_do_not_fabricate_speech_latency ... ok
+test intent::tests::handles_queries_corrections_and_non_commands ... ok
+test session::tests::typed_practice_is_eligible_without_android_permissions_but_audio_is_blocked ... ok
+test spatial::tests::scales_across_aspect_ratios_and_rejects_invalid_troop_drop ... ok
+test telemetry::tests::computes_real_percentiles_without_fabrication ... ok
+test engine::tests::same_session_delayed_or_invalid_speech_cannot_create_fresh_commands ... ok
+test intent::tests::supported_transcript_corpus_preserves_kind_card_and_zone ... ok
+test intent::tests::rejects_negated_hypothetical_and_ambient_play_mentions ... ok
+test engine::tests::rejects_stale_observations_unreliable_elixir_and_invalid_placements ... ok
+test elixir::tests::recognizes_full_range_of_elixir_and_handles_occlusion ... ok
+
+test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+
+   Doc-tests zephyrus_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

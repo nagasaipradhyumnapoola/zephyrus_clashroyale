@@ -20,3 +20,5 @@ The accessibility service is protected by BIND_ACCESSIBILITY_SERVICE and observe
 The master toggle enters standby. Normal system consent is required for a fresh projection. Restricted background microphone starts report a recoverable activation need; there is no hidden permission bypass. Practice text needs no sensitive permissions; microphone use is separate opt-in. Backgrounding/lock revoke it. Speech preview does not bypass the scope gate.
 
 Synthetic gate tests do not prove all OEM event timing, acoustic echo behavior or real screen geometry. See TEST_REPORT.md for the actual evidence and remaining device gates.
+
+Screen-sharing consent may remain idle during Setup/standby with a null surface. Emergency Stop releases it. On the tested Android configuration the app opts out of arbitrary single-app selection, because foreground identity cannot identify an independently selected source. Only full-screen game use is supported; split-screen layouts and OEM overrides have not been accepted. Full-display consent can include visible system/other-window pixels; the foreground gate does not prove that every source pixel belongs to the game.

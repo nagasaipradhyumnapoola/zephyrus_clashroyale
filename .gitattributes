@@ -1,0 +1,8 @@
+# Pinned text assets must have identical bytes on Windows and CI checkouts.
+app/src/main/assets/card-data.json text eol=lf
+app/src/main/assets/card_classes.json text eol=lf
+app/src/main/assets/voice_bpe.vocab text eol=lf
+app/src/main/assets/hotwords.txt text eol=lf
+scripts/offline_assets.json text eol=lf
+scripts/*.py text eol=lf
+*.sh text eol=lf

@@ -67,7 +67,8 @@ android {
             signingConfig = relSigning?.takeIf { it.storeFile != null }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
+                "proguard-rules.pro",
+                "proguard-instrumentation-api.pro"
             )
         }
         debug {

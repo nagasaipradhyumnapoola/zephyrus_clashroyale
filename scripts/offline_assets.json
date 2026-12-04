@@ -74,23 +74,23 @@
     },
     {
       "path": "app/src/main/assets/card-data.json",
-      "bytes": 54338,
-      "sha256": "5fb2ece8c952e4ee099528e33d704684c52149d47ce61b9ad13a29832fceaec2"
+      "bytes": 52777,
+      "sha256": "c23faae5a5d2397f9adf36cc2dae87e5074d13cd8afe57a1de89006629a988b5"
     },
     {
       "path": "app/src/main/assets/card_classes.json",
-      "bytes": 2321,
-      "sha256": "e02c5399545a460511cd5fd072b776ef332fc5bf44e5a6df759eec2ec1c2d0aa"
+      "bytes": 2217,
+      "sha256": "b39cbe8bf3294132b65201418385da35cf776419014dfaac9b13acfadb55409a"
     },
     {
       "path": "app/src/main/assets/voice_bpe.vocab",
-      "bytes": 13090,
-      "sha256": "07faf15b7ce36e03c516479bb72b5d32bc74363ffa7151a60c4c5a689f32159e"
+      "bytes": 12590,
+      "sha256": "f191a4935f668fa8cd8e607bcd378404f948321cd3134a5ea13d324ba921673d"
     },
     {
       "path": "app/src/main/assets/hotwords.txt",
-      "bytes": 162,
-      "sha256": "b77edb082bde9805a79126cee3de7d2da7a3d6c8b634a1c17a5a2ad4679e5c3b"
+      "bytes": 151,
+      "sha256": "e80c7c577c6cb46d4cd736ee2295a4ffb4732b7fab8fd6a4e3747beba2e1b112"
     }
   ]
 }

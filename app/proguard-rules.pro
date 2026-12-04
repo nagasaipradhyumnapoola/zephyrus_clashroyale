@@ -26,6 +26,9 @@
 }
 
 # Retained for same-artifact instrumentation tests against the R8-minified release APK
+# Compose tests call these APIs from a separate test APK, outside R8's app graph.
+-keep interface androidx.compose.ui.node.RootForTest { *; }
+-keep class androidx.activity.compose.ComponentActivityKt { *; }
 -keep class androidx.tracing.Trace { *; }
 -keep class androidx.concurrent.futures.** { *; }
 -keep class androidx.core.os.ConfigurationCompat { *; }

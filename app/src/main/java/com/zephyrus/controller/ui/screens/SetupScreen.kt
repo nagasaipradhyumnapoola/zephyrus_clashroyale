@@ -84,7 +84,7 @@ fun SetupScreen(activity: MainActivity) {
 
         PermissionCard(
             title = "4. Screen Capture Consent",
-            explanation = "Reads your 4 hand slots, next card, and live elixir bar via MediaProjection. Frames are processed in RAM and never saved or transmitted.",
+            explanation = "Shares the entire display with Android consent; reading stays paused outside a foreground game session. Use Clash Royale full screen. Single-app and split-screen capture are unsupported until the selected source can be verified. Frames stay in RAM.",
             granted = captureOk,
             actionLabel = "Grant Screen Capture",
             onAction = { activity.startScreenCapture() }

@@ -1,4 +1,28 @@
-# ZEPHYRUS APK Size Report
+# ZEPHYRUS APK size report
+
+## RC2 signed candidate — 2026-12-05
+
+| ABI | Bytes | Decimal MB | MiB | SHA256 |
+|---|---:|---:|---:|---|
+| ARM64 | 75,826,973 | 75.827 | 72.314 | `7ecef44957a537ba0c255cf79b33fbbeb4c2e40bbacaca07d7b397acfbfb6325` |
+| x86_64 | 76,674,342 | 76.674 | 73.122 | `2476cdb20375e17fadd577dedcc2e6d0f0b23964f9fe2cbc4976135212edfaa9` |
+
+Both APKs pass Android apksigner verification with the existing private release certificate (v2), zipalign `-P 16`, ABI isolation and all ten packaged model/support asset digests. All five ARM64 native libraries have >=16 KiB PT_LOAD alignment, read from the packaged ELF bytes. This is not physical 16 KiB-page execution evidence.
+
+The primary 80,000,000-byte target is met; the 50 MB stretch target is not. R8/resource shrink remain enabled, with API keeps for same-artifact testing. No PyTorch runtime, unused sherpa C/C++ wrappers or old speech model variants are packaged.
+
+| ARM64 group | Compressed bytes | Raw bytes | Files |
+|---|---:|---:|---:|
+| other | 45,126 | 131,398 | 99 |
+| dex | 6,996,248 | 6,996,248 | 1 |
+| lib/arm64-v8a | 7,770,606 | 21,221,704 | 5 |
+| other_models | 1,266,083 | 1,842,490 | 2 |
+| speech_models | 59,181,170 | 72,654,782 | 4 |
+| resources | 513,107 | 570,853 | 277 |
+
+ZIP structures/signatures account for the remainder. Per-entry hashes/alignment are in the APK_AUDIT release assets. Runtime memory is reported separately in BENCHMARK_REPORT.md.
+
+## Historical measurements
 
 ## RC1 Experimental Prerelease — 2026-12-04
 

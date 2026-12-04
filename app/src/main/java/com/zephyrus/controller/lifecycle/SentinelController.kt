@@ -67,6 +67,19 @@ object SentinelController {
     @Volatile
     private var practiceMicrophoneEnabled = false
 
+    @Volatile
+    private var focusedControllerOwner: Any? = null
+
+    /** Activity focus proves ownership for local Practice; never authorizes the game. */
+    fun onControllerWindowFocusChanged(owner: Any, focused: Boolean) {
+        if (focused) focusedControllerOwner = owner
+        else if (focusedControllerOwner === owner) focusedControllerOwner = null
+    }
+
+    fun hasFocusedPracticeWindow(): Boolean = focusedControllerOwner != null &&
+        _snapshot.value.practiceMode &&
+        _snapshot.value.foregroundPackage == appContext?.packageName
+
     private fun updatePracticeMicState(enabled: Boolean) {
         practiceMicrophoneEnabled = enabled
         _practiceMicActive.value = enabled

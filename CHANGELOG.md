@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.0-rc.2 — independent audit (2026-12-05)
+
+- Independently verified Antigravity's current implementation and repaired reproduced lifecycle/release defects.
+- Kept focused explicit Practice active across non-focus-taking SystemUI microphone indicators, with owner-bound focus proof and negative recorder regressions.
+- Rejected stale/invalid speech timing atomically in Rust; preserved explicit zero-timing typed input.
+- Fixed CI counting/canonical asset hashes, caption contrast and R8 test API retention; added real consent grant/deny/idle/stop checks.
+- Verified full Debug/Release suites, actual native models/JNI, ordered/cancel simulator stress and real screenshots. Added strict packaged-asset/ELF audit and reproducible idle voice observation tooling.
+- Preserved ZEPHYRUS brand, baseline/history, MIT/model attribution and private release signing key. Real-game actions remain disabled without authorization; measured boundaries are explicit.
+
+## Historical entries
+
+# Changelog
+
 All notable engineering phases for **ZEPHYRUS** (`com.zephyrus.controller`) are documented here.
 
 ## Unreleased — work-in-progress checkpoint
