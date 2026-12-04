@@ -6,6 +6,7 @@ build/
 app/build/
 .gradle/
 *.apk
+rust/target/
 
 # Large model files (download separately)
 app/src/main/assets/sherpa-onnx-moonshine-base-en-int8/

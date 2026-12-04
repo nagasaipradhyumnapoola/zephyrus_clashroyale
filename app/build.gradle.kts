@@ -46,6 +46,12 @@ android {
         compose = true
     }
 
+    sourceSets {
+        getByName("main") {
+            jniLibs.srcDirs("src/main/jniLibs", layout.buildDirectory.dir("generated/rustJniLibs"))
+        }
+    }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -83,4 +89,22 @@ dependencies {
     androidTestImplementation(composeBom)
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
+
+val buildRustCore by tasks.registering(Exec::class) {
+    group = "rust"
+    description = "Compile zephyrus-core native libraries via Android NDK"
+    workingDir = rootProject.projectDir
+    inputs.dir(rootProject.file("rust/zephyrus-core/src"))
+    inputs.file(rootProject.file("rust/zephyrus-core/Cargo.toml"))
+    inputs.file(rootProject.file("scripts/build_rust.ps1"))
+    outputs.dir(layout.buildDirectory.dir("generated/rustJniLibs"))
+    commandLine(
+        "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+        "-File", rootProject.file("scripts/build_rust.ps1").absolutePath
+    )
+}
+
+tasks.named("preBuild") {
+    dependsOn(buildRustCore)
 }

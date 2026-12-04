@@ -62,7 +62,7 @@ fun ZephyrusPhase1Screen(activity: MainActivity) {
                     color = ZephyrusColors.TextPrimary
                 )
                 Text(
-                    text = stringResource(R.string.app_tagline),
+                    text = "${stringResource(R.string.app_tagline)} · Core ${activity.rustCoreVersion.value}",
                     style = ZephyrusTypography.Caption,
                     color = ZephyrusColors.TextSecondary
                 )

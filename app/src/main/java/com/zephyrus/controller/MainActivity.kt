@@ -24,6 +24,7 @@ import com.zephyrus.controller.capture.ScreenCaptureService
 import com.zephyrus.controller.deck.DeckManager
 import com.zephyrus.controller.detection.CardClassifier
 import com.zephyrus.controller.detection.HandDetector
+import com.zephyrus.controller.nativecore.ZephyrusNative
 import com.zephyrus.controller.overlay.OverlayManager
 import com.zephyrus.controller.speech.SpeechService
 import com.zephyrus.controller.ui.screens.ZephyrusPhase1Screen
@@ -49,6 +50,7 @@ class MainActivity : ComponentActivity() {
     val deckCards = mutableStateOf<List<DeckManager.CardInfo>>(emptyList())
     val deckModelWarning = mutableStateOf<String?>(null)
     val clashRoyaleInstalled = mutableStateOf(false)
+    val rustCoreVersion = mutableStateOf("uninitialized")
 
     private var overlayManager: OverlayManager? = null
     private lateinit var mediaProjectionLauncher: ActivityResultLauncher<Intent>
@@ -58,6 +60,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
+        ZephyrusNative.initEngine()
+        rustCoreVersion.value = ZephyrusNative.safeVersion()
         Coordinates.init(this)
         DeckManager.loadCardDatabase(assets)
         CardClassifier.init(this)
