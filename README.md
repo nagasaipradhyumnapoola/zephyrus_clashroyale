@@ -4,9 +4,11 @@
 
 **Your voice. Your arena.**
 
+**Repository owner and ZEPHYRUS maintainer:** [Naga Sai (@nagasaipradhyumnapoola)](https://github.com/nagasaipradhyumnapoola).
+
 **Experimental prerelease:** the signed APK is being published at the user's request before remaining end-to-end tests. A known streaming-recognition issue truncates spoken commands. Typed Practice is the currently demonstrated execution path. See TEST_REPORT.md before use.
 
-An Android voice-to-action controller with local streaming speech recognition, Kotlin/Compose platform integration and a real Rust/JNI core. Built by extending the MIT-licensed [Clash-Commander](https://github.com/youssofal/Clash-Commander) foundation; attribution and the comparison baseline are preserved.
+An Android voice-to-action controller with local streaming speech recognition, Kotlin/Compose platform integration and a real Rust/JNI core.
 
 ## Current capability
 
@@ -65,5 +67,7 @@ flowchart LR
 Runtime inference uses bundled models and no INTERNET permission, API key or backend. Build dependencies and system voice installation may need network access.
 
 ## Provenance
+
+ZEPHYRUS extends the MIT-licensed [Clash-Commander](https://github.com/youssofal/Clash-Commander) foundation. Required upstream and third-party notices are retained in [LICENSE](LICENSE) and [ATTRIBUTION.md](ATTRIBUTION.md).
 
 `clash-commander-baseline` remains at upstream `d627a26`. The MIT notice remains in [LICENSE](LICENSE). The inherited YOLO-derived classifier has unresolved redistribution obligations in [MODEL_LICENSES.md](MODEL_LICENSES.md); repository MIT licensing alone does not resolve model licensing.
