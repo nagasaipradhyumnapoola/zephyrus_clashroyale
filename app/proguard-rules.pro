@@ -1,0 +1,6 @@
+-keep class com.k2fsa.sherpa.onnx.** { *; }
+-keep class com.zephyrus.controller.nativecore.** { *; }
+-keepclassmembers class com.zephyrus.controller.deck.DeckManager$RawCard { *; }
+-keepclassmembers class com.zephyrus.controller.deck.DeckManager$CardInfo { *; }
+-dontwarn org.pytorch.**
+-dontwarn com.facebook.jni.**

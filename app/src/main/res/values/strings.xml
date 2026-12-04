@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Clash Commander</string>
-    <string name="accessibility_service_description">Clash Companion uses accessibility to inject tap gestures for voice-controlled card placement in Clash Royale.</string>
+    <string name="app_name">ZEPHYRUS</string>
+    <string name="app_tagline">Your voice. Your arena.</string>
+    <string name="accessibility_service_label">ZEPHYRUS Voice Controller</string>
+    <string name="accessibility_service_description">Detects when Clash Royale is in the foreground to activate game-scoped voice control and executes explicit user-requested card placements within authorized gameplay.</string>
 </resources>

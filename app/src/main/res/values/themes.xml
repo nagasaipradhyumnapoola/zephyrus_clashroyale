@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Zephyrus" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/zephyrus_bg</item>
+        <item name="android:statusBarColor">@color/zephyrus_bg</item>
+        <item name="android:navigationBarColor">@color/zephyrus_bg</item>
+    </style>
+
+    <style name="Theme.Zephyrus.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/zephyrus_bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/zephyrus_crest</item>
+        <item name="postSplashScreenTheme">@style/Theme.Zephyrus</item>
+    </style>
+</resources>
