@@ -1,7 +1,9 @@
+use crate::elixir::BattlePhase;
 use crate::engine::ZephyrusEngine;
 use crate::session::PermissionSnapshot;
-use jni::objects::{JClass, JString};
-use jni::sys::{jboolean, jlong, jstring, JNI_FALSE, JNI_TRUE};
+use crate::spatial::{compute_calibrated_rois, resolve_zone_point, ScreenGeometry};
+use jni::objects::{JClass, JIntArray, JString};
+use jni::sys::{jboolean, jint, jlong, jstring, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
 use std::sync::{Mutex, OnceLock};
 
@@ -307,6 +309,136 @@ pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_na
             .unwrap_or_else(|| format!("Zone {z} is an arena deployment target."))
     });
     to_jstring(&mut env, &resp)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_nativeInitVision(
+    mut env: JNIEnv,
+    _class: JClass,
+    model_path: JString,
+    classes_json: JString,
+) -> jlong {
+    let m_path = read_jstring(&mut env, model_path);
+    let c_json = read_jstring(&mut env, classes_json);
+    let res = with_engine(0, |engine| {
+        engine.vision.init_classifier(&m_path, &c_json).unwrap_or(0)
+    });
+    res as jlong
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_nativeSetGeometry(
+    mut env: JNIEnv,
+    _class: JClass,
+    width: jint,
+    height: jint,
+    inset_top: jint,
+    inset_bottom: jint,
+) -> jstring {
+    let geom = ScreenGeometry {
+        width: width.max(0) as u32,
+        height: height.max(0) as u32,
+        inset_top: inset_top.max(0) as u32,
+        inset_bottom: inset_bottom.max(0) as u32,
+    };
+    let json = with_engine(0, |engine| {
+        engine.geometry = geom;
+        let rois = compute_calibrated_rois(geom);
+        serde_json::to_string(&rois).unwrap_or_else(|_| "{}".to_string())
+    });
+    to_jstring(&mut env, &json)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_nativeProcessFrame(
+    mut env: JNIEnv,
+    _class: JClass,
+    argb_pixels: JIntArray,
+    width: jint,
+    height: jint,
+    inset_top: jint,
+    inset_bottom: jint,
+    deck_json: JString,
+    phase_str: JString,
+    now_ms: jlong,
+) -> jstring {
+    let deck_raw = read_jstring(&mut env, deck_json);
+    let phase_raw = read_jstring(&mut env, phase_str);
+    let deck_cards: Vec<String> = serde_json::from_str(&deck_raw).unwrap_or_default();
+    let phase = match phase_raw.as_str() {
+        "DOUBLE" | "DOUBLE_2X" => BattlePhase::Double2x,
+        "TRIPLE" | "TRIPLE_3X" => BattlePhase::Triple3x,
+        "NORMAL" | "NORMAL_1X" => BattlePhase::Normal1x,
+        _ => BattlePhase::Unknown,
+    };
+
+    let len = env.get_array_length(&argb_pixels).unwrap_or(0).max(0) as usize;
+    let mut buf = vec![0i32; len];
+    if len > 0 {
+        let _ = env.get_int_array_region(&argb_pixels, 0, &mut buf);
+    }
+    let u32_slice: &[u32] = bytemuck_cast_i32_to_u32(&buf);
+    let geom = ScreenGeometry {
+        width: width.max(0) as u32,
+        height: height.max(0) as u32,
+        inset_top: inset_top.max(0) as u32,
+        inset_bottom: inset_bottom.max(0) as u32,
+    };
+
+    let json = with_engine(now_ms.max(0) as u64, |engine| {
+        engine.geometry = geom;
+        let sid = engine.session.current_session_id();
+        let out = engine.vision.process_frame(
+            sid,
+            u32_slice,
+            geom,
+            &deck_cards,
+            phase,
+            now_ms.max(0) as u64,
+            &engine.knowledge,
+        );
+        serde_json::to_string(&out).unwrap_or_else(|_| "{}".to_string())
+    });
+    to_jstring(&mut env, &json)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_nativeResolveZoneJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    zone_id: JString,
+    card_name: JString,
+) -> jstring {
+    let zid = read_jstring(&mut env, zone_id);
+    let cname = read_jstring(&mut env, card_name);
+    let json = with_engine(0, |engine| {
+        let anywhere = engine
+            .knowledge
+            .get_card(&cname)
+            .map(|c| c.anywhere_deploy)
+            .unwrap_or(false);
+        match resolve_zone_point(&zid, engine.geometry, anywhere) {
+            Ok(res) => serde_json::to_string(&res).unwrap_or_else(|_| "{}".to_string()),
+            Err(err) => serde_json::json!({ "error": err }).to_string(),
+        }
+    });
+    to_jstring(&mut env, &json)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_nativeGetGameStateJson(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    let json = with_engine(0, |engine| {
+        serde_json::to_string(engine.vision.current_state()).unwrap_or_else(|_| "{}".to_string())
+    });
+    to_jstring(&mut env, &json)
+}
+
+fn bytemuck_cast_i32_to_u32(slice: &[i32]) -> &[u32] {
+    // SAFETY: i32 and u32 have identical 4-byte size, alignment, and valid bit patterns.
+    unsafe { std::slice::from_raw_parts(slice.as_ptr() as *const u32, slice.len()) }
 }
 
 #[no_mangle]

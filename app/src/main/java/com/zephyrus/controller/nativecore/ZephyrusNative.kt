@@ -146,6 +146,34 @@ object ZephyrusNative {
     fun explainZone(zoneId: String): String =
         if (isLoaded) nativeExplainZone(zoneId) else ""
 
+    fun initVision(modelPath: String, classesJson: String): Long =
+        if (isLoaded) nativeInitVision(modelPath, classesJson) else 0L
+
+    fun setGeometryJson(width: Int, height: Int, insetTop: Int, insetBottom: Int): String =
+        if (isLoaded) nativeSetGeometry(width, height, insetTop, insetBottom) else "{}"
+
+    fun processFrameJson(
+        argbPixels: IntArray,
+        width: Int,
+        height: Int,
+        insetTop: Int,
+        insetBottom: Int,
+        deckCards: List<String>,
+        phase: String = "NORMAL_1X",
+        nowMs: Long = SystemClock.elapsedRealtime()
+    ): String = if (isLoaded) {
+        nativeProcessFrame(
+            argbPixels, width, height, insetTop, insetBottom, gson.toJson(deckCards), phase, nowMs
+        )
+    } else {
+        "{}"
+    }
+
+    fun resolveZoneJson(zoneId: String, cardName: String): String =
+        if (isLoaded) nativeResolveZoneJson(zoneId, cardName) else "{}"
+
+    fun getGameStateJson(): String = if (isLoaded) nativeGetGameStateJson() else "{}"
+
     fun getHealthJson(): String = if (isLoaded) nativeGetHealthJson() else "{}"
 
     @JvmStatic private external fun nativeInit(nowMs: Long): String
@@ -174,5 +202,19 @@ object ZephyrusNative {
     @JvmStatic private external fun nativeExplainCard(cardName: String): String
     @JvmStatic private external fun nativeExplainMechanic(topic: String): String
     @JvmStatic private external fun nativeExplainZone(zoneId: String): String
+    @JvmStatic private external fun nativeInitVision(modelPath: String, classesJson: String): Long
+    @JvmStatic private external fun nativeSetGeometry(width: Int, height: Int, insetTop: Int, insetBottom: Int): String
+    @JvmStatic private external fun nativeProcessFrame(
+        argbPixels: IntArray,
+        width: Int,
+        height: Int,
+        insetTop: Int,
+        insetBottom: Int,
+        deckJson: String,
+        phase: String,
+        nowMs: Long
+    ): String
+    @JvmStatic private external fun nativeResolveZoneJson(zoneId: String, cardName: String): String
+    @JvmStatic private external fun nativeGetGameStateJson(): String
     @JvmStatic private external fun nativeGetHealthJson(): String
 }

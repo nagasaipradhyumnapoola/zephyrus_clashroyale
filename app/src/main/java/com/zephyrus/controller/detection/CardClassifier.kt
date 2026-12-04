@@ -1,24 +1,28 @@
 package com.zephyrus.controller.detection
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.util.Log
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.zephyrus.controller.deck.DeckManager
+import com.zephyrus.controller.nativecore.ZephyrusNative
+import java.io.File
 
 /**
- * On-device card classifier interface (Phase 1 namespace scaffold;
- * consolidated onto ONNX Runtime in Phase 5).
+ * Consolidated ONNX Runtime card classifier backed by Rust VisionPipeline
+ * and the shared libonnxruntime.so binary (zero PyTorch Mobile dependency).
  */
 object CardClassifier {
 
-    private const val TAG = "Zephyrus"
+    private const val TAG = "ZephyrusVision"
+    private const val MODEL_ASSET = "card_classifier.onnx"
     private const val CLASSES_ASSET = "card_classes.json"
 
     private var idx2key: Map<Int, String> = emptyMap()
 
-    val isReady: Boolean get() = idx2key.isNotEmpty()
+    @Volatile
+    var isReady: Boolean = false
+        private set
 
     fun supportedKeys(): Set<String> = idx2key.values.toSet()
 
@@ -29,21 +33,28 @@ object CardClassifier {
     }
 
     fun init(context: Context) {
-        if (idx2key.isNotEmpty()) return
+        if (isReady) return
         try {
-            val json = context.assets.open(CLASSES_ASSET).bufferedReader().use { it.readText() }
-            val mapType = object : TypeToken<Map<String, String>>() {}.type
-            val rawMap: Map<String, String> = Gson().fromJson(json, mapType)
-            idx2key = rawMap.mapKeys { it.key.toInt() }
-            Log.i(TAG, "CARD-ML: Loaded ${idx2key.size} supported card classes")
-        } catch (e: Exception) {
-            Log.e(TAG, "CARD-ML: Failed to load card classes: ${e.message}", e)
-            idx2key = emptyMap()
-        }
-    }
+            runCatching { System.loadLibrary("onnxruntime") }
 
-    fun classifyHand(frame: Bitmap, deckCards: List<String>): Map<Int, String> {
-        // Phase 5 connects ONNX Runtime inference here via ZephyrusNative / ORT session.
-        return emptyMap()
+            val classesJson = context.assets.open(CLASSES_ASSET).bufferedReader().use { it.readText() }
+            val mapType = object : TypeToken<Map<String, String>>() {}.type
+            val rawMap: Map<String, String> = Gson().fromJson(classesJson, mapType)
+            idx2key = rawMap.mapKeys { it.key.toInt() }
+
+            val modelFile = File(context.filesDir, MODEL_ASSET)
+            if (!modelFile.exists() || modelFile.length() == 0L) {
+                context.assets.open(MODEL_ASSET).use { input ->
+                    modelFile.outputStream().use { output -> input.copyTo(output) }
+                }
+            }
+
+            val count = ZephyrusNative.initVision(modelFile.absolutePath, classesJson)
+            isReady = count > 0
+            Log.i(TAG, "Initialized consolidated ONNX card classifier ($count classes, ready=$isReady)")
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to initialize ONNX vision classifier: ${e.message}", e)
+            isReady = false
+        }
     }
 }

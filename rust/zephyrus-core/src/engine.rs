@@ -1,7 +1,9 @@
 use crate::intent::{FeedbackModePref, IntentEnvelope, IntentParser};
 use crate::knowledge::KnowledgeBase;
 use crate::session::{PermissionSnapshot, SessionManager, SessionSnapshot};
+use crate::spatial::ScreenGeometry;
 use crate::telemetry::{LatencyMetrics, TelemetryTracker};
+use crate::vision::VisionPipeline;
 use crate::CORE_VERSION;
 use serde::Serialize;
 
@@ -10,6 +12,7 @@ pub struct EngineHealth {
     pub core_version: &'static str,
     pub session: SessionSnapshot,
     pub audio_capture_allowed: bool,
+    pub vision_ready: bool,
     pub telemetry: LatencyMetrics,
     pub knowledge_cards: usize,
 }
@@ -19,6 +22,8 @@ pub struct ZephyrusEngine {
     pub telemetry: TelemetryTracker,
     pub knowledge: KnowledgeBase,
     pub parser: IntentParser,
+    pub vision: VisionPipeline,
+    pub geometry: ScreenGeometry,
     pub feedback_mode: FeedbackModePref,
     next_command_id: u64,
 }
@@ -30,6 +35,8 @@ impl ZephyrusEngine {
             telemetry: TelemetryTracker::new(512),
             knowledge: KnowledgeBase::new(),
             parser: IntentParser::new(),
+            vision: VisionPipeline::new(),
+            geometry: ScreenGeometry::default(),
             feedback_mode: FeedbackModePref::Normal,
             next_command_id: 1,
         }
@@ -79,6 +86,7 @@ impl ZephyrusEngine {
             core_version: CORE_VERSION,
             session: self.session.snapshot(),
             audio_capture_allowed: self.session.is_audio_capture_allowed(),
+            vision_ready: self.vision.is_ready(),
             telemetry: self.telemetry.summary(),
             knowledge_cards: self.knowledge.all_card_names().len(),
         }
