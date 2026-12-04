@@ -29,6 +29,14 @@ $env:CC_x86_64_linux_android = $env:CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER
 $env:AR_aarch64_linux_android = Join-Path $LlvmBin "llvm-ar.exe"
 $env:AR_x86_64_linux_android = Join-Path $LlvmBin "llvm-ar.exe"
 
+# Android devices with 16 KiB pages cannot load Rust's default 4 KiB-aligned ELF.
+# Preserve any caller-provided target flags and request the required ARM64 layout.
+$taskArmRustFlags = [string]$env:CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS
+if (-not $taskArmRustFlags.Contains("max-page-size=16384")) {
+    $env:CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS =
+        ($taskArmRustFlags + " -C link-arg=-Wl,-z,max-page-size=16384").Trim()
+}
+
 $AbiMap = @{
     "arm64-v8a" = "aarch64-linux-android"
     "x86_64"    = "x86_64-linux-android"

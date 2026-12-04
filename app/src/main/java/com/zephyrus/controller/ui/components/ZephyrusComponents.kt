@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.zephyrus.controller.R
 import com.zephyrus.controller.nativecore.LifecycleState
@@ -185,7 +186,7 @@ fun MetricRow(label: String, value: String, highlight: Color = ZephyrusColors.Te
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text = label, style = ZephyrusTypography.Body, color = ZephyrusColors.TextSecondary)
-        Text(text = value, style = ZephyrusTypography.Mono, color = highlight)
+        Text(text = label, modifier = Modifier.weight(0.42f).padding(end = 8.dp), style = ZephyrusTypography.Body, color = ZephyrusColors.TextSecondary)
+        Text(text = value, modifier = Modifier.weight(0.58f), textAlign = TextAlign.End, style = ZephyrusTypography.Mono, color = highlight)
     }
 }

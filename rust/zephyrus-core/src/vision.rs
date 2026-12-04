@@ -85,6 +85,8 @@ impl VisionPipeline {
         self.idx_to_key = parsed;
 
         let c_path = CString::new(model_path).map_err(|_| "Invalid model path".to_string())?;
+        // SAFETY: CString owns a NUL-terminated path for the full synchronous C call.
+        // Android production calls are serialized by the JNI engine mutex.
         let rc = unsafe { zephyrus_ort_init(c_path.as_ptr()) };
         if rc != 0 {
             self.ort_ready = false;
@@ -245,6 +247,8 @@ impl VisionPipeline {
             for &slot_idx in &decision.slots_to_classify {
                 let roi = slot_rois[slot_idx];
                 self.fill_chw_from_roi(argb_pixels, geom.width, geom.height, roi);
+                // SAFETY: the input buffer contains 3*224*224 floats and both buffers
+                // outlive this synchronous call; C caps writes at probs_buffer.len().
                 let out_len = unsafe {
                     zephyrus_ort_classify(
                         self.chw_buffer.as_ptr(),
@@ -385,6 +389,7 @@ impl VisionPipeline {
 impl Drop for VisionPipeline {
     fn drop(&mut self) {
         if self.ort_ready {
+            // SAFETY: production engine ownership serializes C runtime release with use.
             unsafe { zephyrus_ort_release() };
         }
     }

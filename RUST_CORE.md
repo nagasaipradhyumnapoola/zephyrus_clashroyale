@@ -1,15 +1,15 @@
-# ZEPHYRUS Rust Native Core (`zephyrus-core`)
+# Rust native core
 
-`zephyrus-core` is the reusable, platform-independent processing engine compiled to `libzephyrus_core.so` for `arm64-v8a` and `x86_64` via the Android NDK (`build_rust.ps1`) and invoked through `com.zephyrus.controller.nativecore.ZephyrusNative`.
+The real `zephyrus-core` crate builds to libzephyrus_core.so for arm64-v8a and x86_64 using the NDK and typed Kotlin/JNI gateway. Cargo.lock pins dependencies; release uses size optimization, ThinLTO, one codegen unit, panic=abort and symbol stripping.
 
-## Module Architecture (`rust/zephyrus-core/src/`)
-- `lib.rs` — Core version metadata (`CORE_VERSION`) and public module exports.
-- `error.rs` — Typed `ZephyrusError` and `ZephyrusResult<T>` error contracts.
-- `session.rs` — `SessionManager`, `LifecycleState` (`Disabled`, `Standby`, `NeedsPermission`, `Activating`, `GameLobby`, `BattleActive`, `Paused`, `SessionEnded`, `Error`), session token rotation, foreground eligibility, and fail-closed audio gating.
-- `telemetry.rs` — Monotonic pipeline latency breakdown (`SpeechOnset`, `SpeechEndpoint`, `RecognitionComplete`, `IntentComplete`, `ValidationComplete`, `ActionSubmitted`, `ActionComplete`, `VerificationComplete`) and rolling `median` / `p95` / `max` summaries.
-- `engine.rs` — Thread-safe `ZephyrusEngine` owning session and telemetry state.
-- `jni_bridge.rs` — Typed `#[no_mangle] extern "system"` JNI functions wrapped safely via `jni` `0.21` and synchronized by `OnceLock<Mutex<ZephyrusEngine>>`.
+Modules cover session, intent/aliases, knowledge/response, game_state, vision/delta/elixir/spatial, validator/scheduler/verify/simulator and telemetry. The process-global JNI engine is serialized by OnceLock<Mutex<ZephyrusEngine>>.
 
-## Unsafe Rust Audit
-- `zephyrus-core` contains **zero** `unsafe` blocks in application logic; JNI pointer conversion and UTF-8 string marshaling are handled through the `jni` crate's safe wrappers.
-- Engine state synchronization uses `std::sync::{OnceLock, Mutex}` with poison recovery so native panics cannot occur across the FFI boundary.
+Transcript source IDs and audio requirements are checked under that mutex before parsing/queueing. Frame IDs, capture times, dimensions and pixel counts are validated before processing. Lifecycle changes clear invalid queue/verifier/simulator/observation state synchronously. UI feedback preferences have a nonactivating native setter.
+
+## Unsafe and FFI scope
+
+The former zero-unsafe claim was incorrect. Actual unsafe sites include three C-shim calls in vision.rs (init/classify/release) and a borrowed i32-to-u32 pixel-slice reinterpretation in jni_bridge.rs. JNI uses the jni crate for JVM strings/arrays; the signed/unsigned slice conversion has identical size/alignment/bit-pattern requirements. Vision buffers outlive synchronous C calls; Android engine access is serialized by the JNI mutex.
+
+C shim code dynamically resolves the shared ONNX Runtime API and manages its native handles. This boundary needs actual Android inference tests; host builds replace native classifier calls with test stubs and cannot establish ONNX behavior.
+
+Mutex poison recovery is not panic prevention. The release panic=abort policy means an unexpected native panic can terminate the process; no claim of universal panic containment is made. Keep fallible validation at the boundary and test malformed input. Native inference can hold the mutex, so physical foreground-loss response under load must be measured.

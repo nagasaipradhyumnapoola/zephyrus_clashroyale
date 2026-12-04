@@ -40,10 +40,20 @@ pub fn evaluate_verification(
         };
     }
 
-    if state.observation_valid && state.updated_at_ms >= record.submitted_at_ms {
+    if !record.gesture_dispatched || record.completed_at_ms == 0 {
+        return if now_ms.saturating_sub(record.submitted_at_ms) >= VERIFY_TIMEOUT_MS {
+            VerificationCheck::FailedOrUncertain {
+                reason: "No gesture completion received before timeout".to_string(),
+            }
+        } else {
+            VerificationCheck::StillWaiting
+        };
+    }
+
+    if state.observation_valid && state.updated_at_ms >= record.completed_at_ms {
         // Observable evidence 1: card rotated out of the tapped hand slot
-        let slot_now = state.hand[plan.slot_index].as_ref().map(|s| s.card_name.as_str());
-        let slot_changed = slot_now != Some(plan.card.as_str());
+        let slot_changed = state.hand.get(plan.slot_index).and_then(Option::as_ref)
+            .is_some_and(|slot| slot.confidence >= 0.60 && slot.card_name != plan.card);
 
         // Observable evidence 2: elixir dropped consistently with card cost
         let min_drop = plan.expected_cost.saturating_sub(1).max(1);

@@ -13,10 +13,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.google.gson.JsonParser
 import com.zephyrus.controller.MainActivity
@@ -25,6 +29,8 @@ import com.zephyrus.controller.lifecycle.SentinelController
 import com.zephyrus.controller.nativecore.ZephyrusNative
 import com.zephyrus.controller.ui.components.MetricRow
 import com.zephyrus.controller.ui.components.ZephyrusPanel
+import com.zephyrus.controller.ui.components.ZephyrusHud
+import com.zephyrus.controller.ui.components.ZephyrusHudState
 import com.zephyrus.controller.ui.theme.ZephyrusColors
 import com.zephyrus.controller.ui.theme.ZephyrusSpacing
 import com.zephyrus.controller.ui.theme.ZephyrusTypography
@@ -39,11 +45,14 @@ fun PracticeScreen(activity: MainActivity) {
 
     var practiceMicActive by remember { mutableStateOf(false) }
     var simPhase by remember { mutableStateOf("NORMAL_1X") }
-    var simText by remember { mutableStateOf("Drop Valkyrie in the middle, then Fireball the right bridge") }
+    var simText by remember { mutableStateOf("Play Knight on the left, then Fireball the right bridge") }
     var simJson by remember { mutableStateOf("{}") }
+    var hudExpanded by remember { mutableStateOf(false) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
 
     // Ensure Practice Arena is strictly scoped to this screen
     DisposableEffect(Unit) {
+        SentinelController.setPracticeMode(true)
         val deckNames = deck.map { it.name }.ifEmpty { CommandRouter.deckCards }
         ZephyrusNative.startSimulatorJson(deckNames, 7, simPhase, SystemClock.elapsedRealtime())
         simJson = ZephyrusNative.getSimulatorSnapshotJson()
@@ -53,11 +62,17 @@ fun PracticeScreen(activity: MainActivity) {
         }
     }
 
-    LaunchedEffect(simPhase) {
-        while (true) {
-            CommandRouter.checkQueue()
+    LaunchedEffect(simPhase, snapshot.practiceMode) {
+        if (!snapshot.practiceMode) {
             simJson = ZephyrusNative.getSimulatorSnapshotJson()
-            delay(250)
+            return@LaunchedEffect
+        }
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                CommandRouter.checkQueue()
+                simJson = ZephyrusNative.getSimulatorSnapshotJson()
+                delay(250)
+            }
         }
     }
 
@@ -81,6 +96,16 @@ fun PracticeScreen(activity: MainActivity) {
             color = ZephyrusColors.TextSecondary
         )
 
+        if (!snapshot.practiceMode) {
+            Button(onClick = {
+                practiceMicActive = false
+                SentinelController.setPracticeMode(true)
+                ZephyrusNative.startSimulatorJson(deck.map { it.name }.ifEmpty { CommandRouter.deckCards }, 7, simPhase)
+            }, modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)) {
+                Text("Resume Practice Arena")
+            }
+        }
+
         // Deliberate Practice Voice Activation
         ZephyrusPanel(borderColor = if (practiceMicActive) ZephyrusColors.Accent else ZephyrusColors.BorderSubtle) {
             Row(
@@ -101,10 +126,15 @@ fun PracticeScreen(activity: MainActivity) {
                     )
                 }
                 Switch(
-                    checked = practiceMicActive,
+                    checked = practiceMicActive && snapshot.practiceMode,
+                    enabled = snapshot.practiceMode,
                     onCheckedChange = { on ->
-                        practiceMicActive = on
-                        SentinelController.setPracticeMode(on)
+                        if (on && !activity.micGranted.value) {
+                            activity.requestRuntimePermissions()
+                        } else {
+                            practiceMicActive = on
+                            SentinelController.setPracticeMicrophoneEnabled(on)
+                        }
                     }
                 )
             }
@@ -165,33 +195,36 @@ fun PracticeScreen(activity: MainActivity) {
 
         // Command Input / Quick Phrases
         ZephyrusPanel {
-            Text("Test Voice Command", style = ZephyrusTypography.Title, color = ZephyrusColors.TextPrimary)
+            Text("Test a command", style = ZephyrusTypography.Title, color = ZephyrusColors.TextPrimary)
+            Text("Typed commands test the local simulator. Speech latency is measured only from actual microphone input.", style = ZephyrusTypography.Caption, color = ZephyrusColors.TextSecondary)
             Spacer(modifier = Modifier.height(6.dp))
             OutlinedTextField(
                 value = simText,
                 onValueChange = { simText = it },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                label = { Text("Practice command") },
+                modifier = Modifier.fillMaxWidth().testTag("practice_command")
             )
             Spacer(modifier = Modifier.height(8.dp))
             Button(
-                onClick = { CommandRouter.handleTranscript(simText, 12L) },
+                onClick = { CommandRouter.handleTypedTranscript(simText) },
+                enabled = snapshot.practiceMode,
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = ZephyrusSpacing.minTouchTarget),
                 shape = RoundedCornerShape(ZephyrusSpacing.cornerRadius)
             ) {
-                Text("Submit Command to Rust Core")
+                Text("Run in Practice Arena")
             }
             Spacer(modifier = Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("What cards do I have?", "How much elixir do I have?", "Cancel").forEach { phrase ->
                     OutlinedButton(
-                        onClick = { CommandRouter.handleTranscript(phrase, 8L) },
-                        modifier = Modifier.weight(1f),
+                        onClick = { CommandRouter.handleTypedTranscript(phrase) },
+                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
                     ) {
-                        Text(phrase, style = ZephyrusTypography.Caption, maxLines = 1)
+                        Text(phrase, style = ZephyrusTypography.Caption)
                     }
                 }
             }
@@ -228,18 +261,52 @@ fun PracticeScreen(activity: MainActivity) {
                 }
             }
         }
+
+        Text("Practice HUD preview", style = ZephyrusTypography.Title, color = ZephyrusColors.TextPrimary)
+        ZephyrusHud(
+            state = ZephyrusHudState(
+                status = if (snapshot.practiceMode) "Local simulator" else "Practice suspended",
+                microphoneListening = practiceMicActive && snapshot.practiceMode,
+                muted = !practiceMicActive,
+                elixir = elixir.toInt(),
+                lastTranscript = hud.lastTranscript,
+                commandStatus = hud.commandStatus,
+                pendingCount = hud.pendingCount,
+                lastSpeechToActionMs = hud.lastSpeechToActionMs,
+                lastSpeechToVerifiedMs = hud.lastSpeechToVerifiedMs,
+                lastOutcomeOk = hud.lastOutcomeOk,
+                hand = (0..3).mapNotNull { index -> handArr?.takeIf { index < it.size() }?.get(index)?.takeIf { !it.isJsonNull }?.asString },
+                nextCard = nextCard,
+                isSimulator = true
+            ),
+            expanded = hudExpanded,
+            onExpandedChange = { hudExpanded = it },
+            onMute = {
+                if (!practiceMicActive && !activity.micGranted.value) {
+                    activity.requestRuntimePermissions()
+                } else {
+                    practiceMicActive = !practiceMicActive
+                    SentinelController.setPracticeMicrophoneEnabled(practiceMicActive)
+                }
+            },
+            onEmergencyStop = { SentinelController.emergencyStop() },
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
 @Composable
 fun PerformanceScreen() {
     val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     var healthJson by remember { mutableStateOf(ZephyrusNative.getHealthJson()) }
 
     LaunchedEffect(Unit) {
-        while (true) {
-            healthJson = ZephyrusNative.getHealthJson()
-            delay(1000)
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                healthJson = ZephyrusNative.getHealthJson()
+                delay(1000)
+            }
         }
     }
 
@@ -285,16 +352,17 @@ fun PerformanceScreen() {
         ZephyrusPanel {
             Text("Footprint & Memory (Live)", style = ZephyrusTypography.Title, color = ZephyrusColors.TextPrimary)
             Spacer(modifier = Modifier.height(6.dp))
-            MetricRow("Installed APK Size", if (apkMb > 0) "${"%.2f".format(apkMb)} MB" else "Unavailable")
-            MetricRow("Extracted Model Files", if (extractedModelMb > 0) "${"%.2f".format(extractedModelMb)} MB" else "Not extracted yet")
-            MetricRow("Process PSS Memory", "${"%.1f".format(memInfo.first)} MB")
-            MetricRow("System Available RAM", "${"%.0f".format(memInfo.second)} MB")
+            MetricRow("Installed APK Size", if (apkMb > 0) "${"%.2f".format(apkMb)} MiB" else "Unavailable")
+            MetricRow("Extracted Model Files", if (extractedModelMb > 0) "${"%.2f".format(extractedModelMb)} MiB" else "Not extracted yet")
+            MetricRow("Process PSS Memory", "${"%.1f".format(memInfo.first)} MiB")
+            MetricRow("System Available RAM", "${"%.0f".format(memInfo.second)} MiB")
             MetricRow("Rust Core Version", obj?.get("core_version")?.asString ?: "-")
             MetricRow("Knowledge DB Cards", "${obj?.get("knowledge_cards")?.asInt ?: 0}")
         }
 
         ZephyrusPanel {
-            Text("Speech-End to Action Latency", style = ZephyrusTypography.Title, color = ZephyrusColors.TextPrimary)
+            Text("Speech Endpoint to Action", style = ZephyrusTypography.Title, color = ZephyrusColors.TextPrimary)
+            Text("Estimated from VAD sample timing; includes queued waits. Typed commands produce no speech samples.", style = ZephyrusTypography.Caption, color = ZephyrusColors.TextSecondary)
             val n = actionSum?.get("sample_count")?.asInt ?: 0
             MetricRow("Samples", "$n")
             MetricRow("Median / P95 / Max", if (n > 0) {

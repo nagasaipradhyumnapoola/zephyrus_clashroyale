@@ -6,6 +6,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.testTag
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zephyrus.controller.MainActivity
@@ -32,6 +34,7 @@ enum class ZephyrusRoute(val label: String) {
 fun ZephyrusAppShell(activity: MainActivity, settingsRepo: SettingsRepository) {
     val settings by settingsRepo.settingsFlow.collectAsStateWithLifecycle(initialValue = ZephyrusSettings())
     var currentRoute by remember { mutableStateOf(ZephyrusRoute.HOME) }
+    BackHandler(enabled = currentRoute != ZephyrusRoute.HOME) { currentRoute = ZephyrusRoute.HOME }
 
     Scaffold(
         containerColor = ZephyrusColors.Background,
@@ -88,6 +91,7 @@ fun ZephyrusAppShell(activity: MainActivity, settingsRepo: SettingsRepository) {
                 )
                 items.forEach { (route, label, iconRes) ->
                     NavigationBarItem(
+                        modifier = Modifier.testTag("nav_${route.name}"),
                         selected = currentRoute == route,
                         onClick = { currentRoute = route },
                         icon = {

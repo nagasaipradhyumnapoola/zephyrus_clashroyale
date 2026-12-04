@@ -94,10 +94,11 @@ object DeckManager {
     fun parseDeckParam(deckParam: String): List<CardInfo>? {
         val db = cardDatabase ?: return null
         if (db.isEmpty()) return null
-        val ids = deckParam.split(";").mapNotNull { it.trim().toLongOrNull() }
-        if (ids.isEmpty()) return null
-        val cards = ids.mapNotNull { db[it] }
-        return cards.ifEmpty { null }
+        val parts = deckParam.split(";")
+        if (parts.size != 8) return null
+        val ids = parts.map { it.trim().toLongOrNull() ?: return null }
+        if (ids.distinct().size != 8) return null
+        return ids.map { db[it] ?: return null }
     }
 
     fun loadDefaultPracticeDeck(): List<CardInfo> {

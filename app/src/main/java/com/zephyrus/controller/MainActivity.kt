@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
+import android.media.projection.MediaProjectionConfig
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -14,6 +15,7 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.mutableStateOf
@@ -71,13 +73,18 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
         super.onCreate(savedInstanceState)
 
         settingsRepo = SettingsRepository(applicationContext)
         appScope.launch {
             settingsRepo.settingsFlow.collect { s ->
                 EchoSpeechManager.updateSettings(s)
+                ZephyrusNative.setFeedbackMode(s.feedbackMode.name)
+                OverlayManager.defaultExpanded = !s.overlayCompactDefault
                 com.zephyrus.controller.command.CommandRouter.gestureMode = s.gestureMode
                 SpeechService.vadThreshold = s.micSensitivity
             }
@@ -100,7 +107,7 @@ class MainActivity : ComponentActivity() {
         rustCoreVersion.value = ZephyrusNative.safeVersion()
         Coordinates.init(this)
         DeckManager.loadCardDatabase(assets)
-        CardClassifier.init(this)
+        CardClassifier.loadMetadata(this)
 
         mediaProjectionLauncher = registerForActivityResult(
             ActivityResultContracts.StartActivityForResult()
@@ -155,6 +162,37 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         refreshPermissionStates()
         SentinelController.onForegroundPackageChanged(packageName)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Practice may run without Accessibility. Revoke it when our activity leaves.
+        if (!isChangingConfigurations && SentinelController.snapshot.value.foregroundPackage == packageName) {
+            SentinelController.onForegroundPackageChanged("")
+        }
+    }
+
+    override fun onPause() {
+        suspendVisiblePractice()
+        super.onPause()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) suspendVisiblePractice()
+    }
+
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            super.onTopResumedActivityChanged(isTopResumedActivity)
+        }
+        if (!isTopResumedActivity) suspendVisiblePractice()
+    }
+
+    private fun suspendVisiblePractice() {
+        if (SentinelController.snapshot.value.practiceMode) {
+            SentinelController.onForegroundPackageChanged("")
+        }
     }
 
     fun refreshPermissionStates() {
@@ -223,18 +261,27 @@ class MainActivity : ComponentActivity() {
     fun startScreenCapture() {
         if (ScreenCaptureService.instance != null) return
         val pm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        mediaProjectionLauncher.launch(pm.createScreenCaptureIntent())
+        // Full display has known coordinates; normal Android consent still applies.
+        // An app-window source could be unrelated to the current foreground game.
+        val consent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            pm.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+        } else pm.createScreenCaptureIntent()
+        mediaProjectionLauncher.launch(consent)
     }
 
     fun startSpeechService() {
         if (SpeechService.instance != null) return
         if (!micGranted.value) return
+        if (!ZephyrusNative.isAudioAllowed()) return
         startForegroundService(Intent(this, SpeechService::class.java))
         speechLoading.value = true
     }
 
     fun launchOverlay() {
         if (!overlayGranted.value || !accessibilityEnabled.value) return
+        val snapshot = SentinelController.snapshot.value
+        if (snapshot.foregroundPackage != CLASH_ROYALE_PACKAGE ||
+            !ZephyrusNative.isSessionEligible(snapshot.sessionId)) return
         if (overlayManager == null) {
             overlayManager = OverlayManager(applicationContext)
         }

@@ -29,7 +29,7 @@ pub struct LatencyBreakdown {
 
 impl LatencyBreakdown {
     pub fn speech_end_to_action_ms(&self) -> Option<u64> {
-        if self.speech_endpoint_ms > 0 && self.action_complete_ms >= self.speech_endpoint_ms {
+        if self.speech_endpoint_ms > 0 && self.action_complete_ms > 0 && self.action_complete_ms >= self.speech_endpoint_ms {
             Some(self.action_complete_ms - self.speech_endpoint_ms)
         } else {
             None
@@ -37,7 +37,7 @@ impl LatencyBreakdown {
     }
 
     pub fn speech_end_to_verified_ms(&self) -> Option<u64> {
-        if self.speech_endpoint_ms > 0 && self.verification_complete_ms >= self.speech_endpoint_ms {
+        if self.speech_endpoint_ms > 0 && self.verification_complete_ms > 0 && self.verification_complete_ms >= self.speech_endpoint_ms {
             Some(self.verification_complete_ms - self.speech_endpoint_ms)
         } else {
             None

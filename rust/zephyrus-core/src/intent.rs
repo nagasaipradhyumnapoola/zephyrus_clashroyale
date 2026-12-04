@@ -175,17 +175,6 @@ impl IntentParser {
             };
         }
 
-        let words_all: Vec<&str> = text.split_whitespace().collect();
-        if words_all.is_empty()
-            || words_all
-                .iter()
-                .all(|w| self.non_commands.contains(w) || self.fillers.contains(w))
-        {
-            return IntentKind::Ignore {
-                reason: "Non-command filler".to_string(),
-            };
-        }
-
         // Control & feedback commands
         if matches!(
             text,
@@ -296,6 +285,22 @@ impl IntentParser {
             if let (Some(zone), _) = self.extract_zone(topic) {
                 return IntentKind::ExplainLocation { zone };
             }
+            return IntentKind::Ignore { reason: "Unrecognized explanation topic".to_string() };
+        }
+
+        if text.split_whitespace().all(|w| self.non_commands.contains(w) || self.fillers.contains(w)) {
+            return IntentKind::Ignore { reason: "Non-command filler".to_string() };
+        }
+
+        // Card mentions inside negation, questions, alternatives, or narration
+        // are not consent to play. Reject the entire compound before splitting.
+        if text.split_whitespace().any(|word| matches!(word,
+            "not" | "never" | "dont" | "don" | "no" | "stop" | "cancel" | "if" |
+            "should" | "maybe" | "perhaps" | "might" | "whether" | "played" |
+            "opponent" | "think" | "idea" | "said" | "says" | "told" | "or"))
+            || text.starts_with("can i ") || text.starts_with("would ")
+            || text.starts_with("what ") || text.starts_with("why ") || text.starts_with("how ") {
+            return IntentKind::Ignore { reason: "Speech is not an explicit play request".to_string() };
         }
 
         // Sequential gameplay commands ("then", "and then", "after that")
@@ -459,31 +464,6 @@ impl IntentParser {
             return Some((canon.clone(), 0.92));
         }
 
-        let words: Vec<&str> = text.split_whitespace().collect();
-        if words.len() >= 2 {
-            for i in 0..words.len() - 1 {
-                let bigram = format!("{} {}", words[i], words[i + 1]);
-                if let Some(canon) = self.alias_map.get(&bigram) {
-                    if let Some(deck_hit) = resolve_deck_variant(canon, deck_cards) {
-                        return Some((deck_hit, 0.98));
-                    }
-                    return Some((canon.clone(), 0.90));
-                }
-            }
-        }
-
-        for w in &words {
-            if w.len() < 2 {
-                continue;
-            }
-            if let Some(canon) = self.alias_map.get(*w) {
-                if let Some(deck_hit) = resolve_deck_variant(canon, deck_cards) {
-                    return Some((deck_hit, 0.96));
-                }
-                return Some((canon.clone(), 0.88));
-            }
-        }
-
         // Direct normalized match against deck cards & full KB
         let text_norm = normalize_card_key(text);
         for d in deck_cards {
@@ -505,29 +485,12 @@ impl IntentParser {
             if best.as_ref().is_none_or(|b| sim > b.1) {
                 best = Some((d.clone(), sim));
             }
-            for w in &words {
-                if w.len() >= 2 {
-                    let ws = similarity(w, &d_low);
-                    if best.as_ref().is_none_or(|b| ws > b.1) {
-                        best = Some((d.clone(), ws));
-                    }
-                }
-            }
         }
         for (alias, canon) in &self.alias_map {
             let sim = similarity(text, alias);
             if best.as_ref().is_none_or(|b| sim > b.1) {
                 let resolved = resolve_deck_variant(canon, deck_cards).unwrap_or_else(|| canon.clone());
                 best = Some((resolved, sim * 0.95));
-            }
-            for w in &words {
-                if w.len() >= 2 {
-                    let ws = similarity(w, alias);
-                    if best.as_ref().is_none_or(|b| ws > b.1) {
-                        let resolved = resolve_deck_variant(canon, deck_cards).unwrap_or_else(|| canon.clone());
-                        best = Some((resolved, ws * 0.95));
-                    }
-                }
             }
         }
 
@@ -618,6 +581,96 @@ mod tests {
             "Musketeer".into(),
             "Mini P.E.K.K.A".into(),
         ]
+    }
+
+    #[test]
+    fn rejects_negated_hypothetical_and_ambient_play_mentions() {
+        let parser = IntentParser::new();
+        let kb = KnowledgeBase::new();
+        let negative_corpus = [
+            "don't play Knight left", "do not play Giant right", "never drop Fireball right",
+            "not Knight left", "no Fireball right", "stop Knight left", "cancel Knight left",
+            "should I play Knight left", "what if I play Giant right", "if I play Knight left",
+            "would Knight left work", "can I play Giant right", "I played Knight left",
+            "he played Knight left", "the opponent played Giant right", "I think Knight left is good",
+            "Knight left is a bad idea", "maybe Knight left", "Knight left then don't play Fireball right",
+            "don't play Knight left then Fireball right", "explain Knight left", "what is Knight left",
+            "Knight left or Fireball right", "Knight left and Fireball right",
+        ];
+        for (i, raw) in negative_corpus.into_iter().enumerate() {
+            let intent = parser.parse(i as u64, 7, 1000, raw, &sample_deck(), &kb).intent;
+            assert!(!matches!(intent, IntentKind::PlayCard { .. } | IntentKind::SequentialPlay { .. }),
+                "Must not execute ambient/uncertain speech: {raw:?}: {intent:?}");
+        }
+    }
+
+    #[test]
+    fn supported_transcript_corpus_preserves_kind_card_and_zone() {
+        let parser = IntentParser::new();
+        let kb = KnowledgeBase::new();
+        let corpus = [
+            ("Knight left", "PLAY_CARD", "Knight", "left_bridge"),
+            ("Play Knight on the right", "PLAY_CARD", "Knight", "right_bridge"),
+            ("Please drop Valkyrie in the middle", "PLAY_CARD", "Valkyrie", "center"),
+            ("Could you place Giant behind king", "PLAY_CARD", "Giant", "behind_king"),
+            ("Fireball the right bridge", "PLAY_CARD", "Fireball", "right_bridge"),
+            ("Cast Arrows on his king", "PLAY_CARD", "Arrows", "opp_king"),
+            ("Put Archers behind my right tower", "PLAY_CARD", "Archers", "behind_right"),
+            ("Deploy Musketeer behind left tower", "PLAY_CARD", "Musketeer", "behind_left"),
+            ("Mini pekka center", "PLAY_CARD", "Mini P.E.K.K.A", "center"),
+            ("Night right", "PLAY_CARD", "Knight", "right_bridge"),
+            ("Night left", "PLAY_CARD", "Knight", "left_bridge"),
+            ("Nitrate", "PLAY_CARD", "Knight", "right_bridge"),
+            ("Knight left scratch that Fireball right bridge", "PLAY_CARD", "Fireball", "right_bridge"),
+            ("Knight left wait no Giant behind king", "PLAY_CARD", "Giant", "behind_king"),
+            ("Knight left then Archers right", "SEQUENTIAL_PLAY", "", ""),
+            ("Valkyrie middle and then Fireball right bridge", "SEQUENTIAL_PLAY", "", ""),
+            ("Knight left after that Giant behind king", "SEQUENTIAL_PLAY", "", ""),
+            ("What cards do I have?", "QUERY_HAND", "", ""),
+            ("What's in my hand?", "QUERY_HAND", "", ""),
+            ("hand", "QUERY_HAND", "", ""),
+            ("How much elixir do I have?", "QUERY_ELIXIR", "", ""),
+            ("elixir count", "QUERY_ELIXIR", "", ""),
+            ("What can I afford?", "QUERY_AFFORDABLE", "", ""),
+            ("What can I play?", "QUERY_AFFORDABLE", "", ""),
+            ("What happened?", "QUERY_LAST_COMMAND", "", ""),
+            ("last command", "QUERY_LAST_COMMAND", "", ""),
+            ("help", "QUERY_HELP", "", ""),
+            ("What can I say?", "QUERY_HELP", "", ""),
+            ("explain Knight", "EXPLAIN_CARD", "Knight", ""),
+            ("Tell me about Fireball", "EXPLAIN_CARD", "Fireball", ""),
+            ("explain elixir", "EXPLAIN_MECHANIC", "", ""),
+            ("Where is the right bridge?", "EXPLAIN_LOCATION", "", "right_bridge"),
+            ("What does middle mean?", "EXPLAIN_LOCATION", "", "center"),
+            ("cancel", "CANCEL_PENDING", "", ""),
+            ("never mind", "CANCEL_PENDING", "", ""),
+            ("clear queue", "CANCEL_PENDING", "", ""),
+            ("pause", "PAUSE_COMPANION", "", ""),
+            ("mute mic", "PAUSE_COMPANION", "", ""),
+            ("resume", "RESUME_COMPANION", "", ""),
+            ("unmute", "RESUME_COMPANION", "", ""),
+            ("stop companion", "STOP_COMPANION", "", ""),
+            ("disable zephyrus", "STOP_COMPANION", "", ""),
+            ("silent mode", "SET_FEEDBACK_MODE", "", ""),
+            ("brief mode", "SET_FEEDBACK_MODE", "", ""),
+            ("normal mode", "SET_FEEDBACK_MODE", "", ""),
+            ("teach me", "SET_FEEDBACK_MODE", "", ""),
+            ("Put Giant", "CLARIFICATION_NEEDED", "", ""),
+            ("explain this card", "CLARIFICATION_NEEDED", "", ""),
+            ("yeah okay nice", "IGNORE", "", ""),
+            ("uh um", "IGNORE", "", ""),
+            ("unrecognizable quux", "IGNORE", "", ""),
+        ];
+        for (i, (raw, kind, card, zone)) in corpus.into_iter().enumerate() {
+            let env = parser.parse(i as u64 + 1, 7, 1000, raw, &sample_deck(), &kb);
+            let json = serde_json::to_value(&env.intent).unwrap();
+            assert_eq!(json["kind"].as_str(), Some(kind), "Intent mismatch for {raw:?}: {json}");
+            if !card.is_empty() { assert_eq!(json["card"].as_str(), Some(card), "{raw}"); }
+            if !zone.is_empty() { assert_eq!(json["zone"].as_str(), Some(zone), "{raw}"); }
+            assert_eq!(env.command_id, i as u64 + 1);
+            assert_eq!(env.session_id, 7);
+            assert_eq!(env.raw_transcript, raw);
+        }
     }
 
     #[test]

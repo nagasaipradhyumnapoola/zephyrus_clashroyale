@@ -124,6 +124,9 @@ object ZephyrusNative {
 
     fun isSessionEligible(sessionId: Long): Boolean = isLoaded && nativeIsSessionEligible(sessionId)
 
+    /** Applies stable MINIMAL/NORMAL/BEGINNER/SILENT values without starting a session or audio. */
+    fun setFeedbackMode(mode: String): Boolean = isLoaded && nativeSetFeedbackMode(mode)
+
     fun loadCardDataJson(json: String): Long =
         if (isLoaded) nativeLoadCardDataJson(json) else 0L
 
@@ -160,10 +163,13 @@ object ZephyrusNative {
         insetBottom: Int,
         deckCards: List<String>,
         phase: String = "NORMAL_1X",
-        nowMs: Long = SystemClock.elapsedRealtime()
+        nowMs: Long = SystemClock.elapsedRealtime(),
+        sourceSessionId: Long,
+        receivedAtMs: Long = SystemClock.elapsedRealtime()
     ): String = if (isLoaded) {
         nativeProcessFrame(
-            argbPixels, width, height, insetTop, insetBottom, gson.toJson(deckCards), phase, nowMs
+            argbPixels, width, height, insetTop, insetBottom, gson.toJson(deckCards), phase,
+            nowMs, sourceSessionId, receivedAtMs
         )
     } else {
         "{}"
@@ -180,10 +186,13 @@ object ZephyrusNative {
         speechOnsetMs: Long,
         speechEndpointMs: Long,
         recognitionMs: Long,
-        nowMs: Long = SystemClock.elapsedRealtime()
+        nowMs: Long = SystemClock.elapsedRealtime(),
+        sourceSessionId: Long,
+        requireAudio: Boolean
     ): String = if (isLoaded) {
         nativeHandleTranscript(
-            transcript, gson.toJson(deckCards), speechOnsetMs, speechEndpointMs, recognitionMs, nowMs
+            transcript, gson.toJson(deckCards), speechOnsetMs, speechEndpointMs, recognitionMs,
+            nowMs, sourceSessionId, requireAudio
         )
     } else {
         "{}"
@@ -236,6 +245,7 @@ object ZephyrusNative {
     @JvmStatic private external fun nativeIsAudioAllowed(): Boolean
     @JvmStatic private external fun nativeCurrentSessionId(): Long
     @JvmStatic private external fun nativeIsSessionEligible(sessionId: Long): Boolean
+    @JvmStatic private external fun nativeSetFeedbackMode(mode: String): Boolean
     @JvmStatic private external fun nativeLoadCardDataJson(cardDataJson: String): Long
     @JvmStatic private external fun nativeParseTranscript(transcript: String, deckJson: String, nowMs: Long): String
     @JvmStatic private external fun nativeExplainCard(cardName: String): String
@@ -251,7 +261,9 @@ object ZephyrusNative {
         insetBottom: Int,
         deckJson: String,
         phase: String,
-        nowMs: Long
+        nowMs: Long,
+        sourceSessionId: Long,
+        receivedAtMs: Long
     ): String
     @JvmStatic private external fun nativeResolveZoneJson(zoneId: String, cardName: String): String
     @JvmStatic private external fun nativeGetGameStateJson(): String
@@ -261,7 +273,9 @@ object ZephyrusNative {
         speechOnsetMs: Long,
         speechEndpointMs: Long,
         recognitionMs: Long,
-        nowMs: Long
+        nowMs: Long,
+        sourceSessionId: Long,
+        requireAudio: Boolean
     ): String
     @JvmStatic private external fun nativeTickQueue(nowMs: Long): String
     @JvmStatic private external fun nativeReportGestureResult(

@@ -3,11 +3,15 @@
 ## Goal
 Establish a verified project-specific agent skill environment and complete Phases 6–10 of ZEPHYRUS (`com.zephyrus.controller`), delivering an offline, game-scoped, Rust-accelerated Android voice-to-action controller with full Compose UI, <80 MB ARM64 release APK, emulator verification, and complete documentation.
 
+Current user-approved milestone (2026-12-04): finish the local APK and simulator tests first. Live-match testing is explicitly deferred until an approved test environment exists. This does not authorize enabling a live adapter without evidence.
+
+Latest user priority: publish the installable APK first and continue remaining tests later. Publish an explicitly unverified prerelease, not a stable/fully tested release. Known speech-recognition failure remains disclosed; live adapters remain disabled.
+
 ## Next Step
-Polish Phase 7 Jetpack Compose UI (`collectAsStateWithLifecycle`, UTF-8 encoding fixes, TalkBack/touch-target polish, `DeckScreen` compatibility check, HUD accessibility), build `:app:assembleDebug`, boot `lens-test` emulator, capture & inspect real screenshots of all screens, and commit/push Phase 7.
+Finish generated-speech recognition investigation, rebuild the final source, run debug and minified-release instrumentation on the clean `zephyrus-qa` emulator, inspect unobscured screenshots, publish verified regression fixes phase-wise, and package signed APKs with measured evidence. Live-game execution is blocked until a publisher-authorized adapter/environment is supplied.
 
 ## Current Phase
-Phase 7
+Phase 9 (regression fixes include gaps discovered in Phases 3–8)
 
 ## Phases
 
@@ -69,7 +73,7 @@ Phase 7
 ### Phase 9: Integration, Emulator, Simulator, Privacy & Regression QA
 - [ ] Run full Rust unit/integration suite, Kotlin unit tests, and Android instrumentation/UI tests on emulator
 - [ ] Verify offline operation, permission denial/revocation, screen lock, foreground exit/re-entry, TTS echo gating, and simulator end-to-end flows
-- **Status:** pending
+- **Status:** in_progress
 
 ### Phase 10: Documentation Suite, Benchmarks, Signed Release APK & GitHub Publish
 - [ ] Complete `README.md`, `ARCHITECTURE.md`, `BUILD.md`, `TEST_REPORT.md`, `BENCHMARK_REPORT.md`, `APK_SIZE_REPORT.md`, `PRIVACY.md`, `CHANGELOG.md`, `RELEASE_INSTRUCTIONS.md`

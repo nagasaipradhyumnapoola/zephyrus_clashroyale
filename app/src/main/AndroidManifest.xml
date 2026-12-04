@@ -19,6 +19,9 @@
     <!-- Package visibility: Clash Royale eligibility verification -->
     <queries>
         <package android:name="com.supercell.clashroyale" />
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
     </queries>
 
     <application

@@ -36,6 +36,11 @@ object CommandRouter {
 
     private const val TAG = "ZephyrusRouter"
 
+    // No publisher authorization has been supplied. This is deliberately not a user setting.
+    const val hasVerifiedPublisherAuthorization = false
+    const val LIVE_ACTION_BLOCK_REASON =
+        "Live game control is disabled: publisher authorization has not been verified. Use Practice."
+
     var overlay: OverlayManager? = null
 
     @Volatile
@@ -56,6 +61,8 @@ object CommandRouter {
     private val handler = Handler(Looper.getMainLooper())
 
     fun handleRecognitionEvent(event: SpeechRecognitionEvent) {
+        if (event.isPartial || !SentinelController.isSessionCurrent(event.sessionId) ||
+            !ZephyrusNative.isAudioAllowed()) return
         val nowMs = SystemClock.elapsedRealtime()
         val recognitionMs = (event.recognitionDoneMs - event.endpointMs).coerceAtLeast(1L)
         val json = ZephyrusNative.handleTranscriptJson(
@@ -64,12 +71,14 @@ object CommandRouter {
             speechOnsetMs = event.onsetMs,
             speechEndpointMs = event.endpointMs,
             recognitionMs = recognitionMs,
-            nowMs = nowMs
+            nowMs = nowMs,
+            sourceSessionId = event.sessionId,
+            requireAudio = true
         )
         processOrchestrationResponse(event.text, json)
     }
 
-    fun handleTranscript(transcript: String, sttLatencyMs: Long) {
+    fun handleTranscript(transcript: String, sttLatencyMs: Long, sourceSessionId: Long) {
         val nowMs = SystemClock.elapsedRealtime()
         val endpointMs = (nowMs - sttLatencyMs).coerceAtLeast(1L)
         handleRecognitionEvent(
@@ -78,23 +87,41 @@ object CommandRouter {
                 onsetMs = endpointMs,
                 endpointMs = endpointMs,
                 recognitionDoneMs = nowMs,
-                isPartial = false
+                isPartial = false,
+                sessionId = sourceSessionId
+            )
+        )
+    }
+
+    fun handleTypedTranscript(transcript: String) {
+        val snapshot = SentinelController.snapshot.value
+        if (!snapshot.practiceMode || snapshot.foregroundPackage != "com.zephyrus.controller" ||
+            !SentinelController.isSessionCurrent(snapshot.sessionId) || transcript.isBlank()) return
+        processOrchestrationResponse(
+            transcript,
+            ZephyrusNative.handleTranscriptJson(
+                transcript, deckCards, 0L, 0L, 0L, SystemClock.elapsedRealtime(),
+                sourceSessionId = snapshot.sessionId, requireAudio = false
             )
         )
     }
 
     fun checkQueue() {
+        if (!SentinelController.isSessionCurrent(ZephyrusNative.currentSessionId())) return
         val nowMs = SystemClock.elapsedRealtime()
         val json = ZephyrusNative.tickQueueJson(nowMs)
         processQueueTickResponse(json)
     }
 
     fun clearQueue() {
-        ZephyrusNative.handleTranscriptJson("cancel", deckCards, 0L, 0L, 0L, SystemClock.elapsedRealtime())
+        ZephyrusNative.handleTranscriptJson("cancel", deckCards, 0L, 0L, 0L, SystemClock.elapsedRealtime(),
+            sourceSessionId = ZephyrusNative.currentSessionId(), requireAudio = false)
         _hudState.value = _hudState.value.copy(pendingCount = 0, commandStatus = "Queue cleared")
     }
 
     fun invalidateSession() {
+        handler.removeCallbacksAndMessages(null)
+        overlay?.setPassthrough(false)
         _hudState.value = _hudState.value.copy(pendingCount = 0, commandStatus = "Session suspended")
     }
 
@@ -108,26 +135,33 @@ object CommandRouter {
             handleControlAction(act)
         }
 
-        speakObj(obj.get("speech")?.takeIf { !it.isJsonNull }?.asJsonObject)
-
         val planObj = obj.get("dispatched_plan")?.takeIf { !it.isJsonNull }?.asJsonObject
         val cmdId = obj.get("dispatched_command_id")?.takeIf { !it.isJsonNull }?.asLong
         val useSim = obj.get("use_simulator")?.asBoolean ?: false
 
-        updateHudAndTelemetry(transcript = rawTranscript, status = uiStatus, outcomeOk = null)
+        if (planObj == null || useSim || hasVerifiedPublisherAuthorization) {
+            speakObj(obj.get("speech")?.takeIf { !it.isJsonNull }?.asJsonObject)
+        }
+
+        val verified = obj.get("verified_update")?.takeIf { !it.isJsonNull }?.asJsonObject
+        val outcomeOk = verified?.get("status")?.asString?.let { it == "VERIFIED" }
+        updateHudAndTelemetry(transcript = rawTranscript, status = uiStatus, outcomeOk = outcomeOk)
         overlay?.updateStatus(uiStatus)
 
         if (planObj != null && cmdId != null && !useSim) {
             executeLiveAccessibilityPlan(cmdId, planObj)
-        } else if (useSim) {
-            updateHudAndTelemetry(transcript = rawTranscript, status = uiStatus, outcomeOk = true)
         }
     }
 
     private fun processQueueTickResponse(json: String) {
         val obj = runCatching { JsonParser.parseString(json).asJsonObject }.getOrNull() ?: return
         val uiStatus = obj.get("ui_status")?.takeIf { !it.isJsonNull }?.asString
-        speakObj(obj.get("speech")?.takeIf { !it.isJsonNull }?.asJsonObject)
+        val planObj = obj.get("dispatched_plan")?.takeIf { !it.isJsonNull }?.asJsonObject
+        val cmdId = obj.get("dispatched_command_id")?.takeIf { !it.isJsonNull }?.asLong
+        val useSim = obj.get("use_simulator")?.asBoolean ?: false
+        if (planObj == null || useSim || hasVerifiedPublisherAuthorization) {
+            speakObj(obj.get("speech")?.takeIf { !it.isJsonNull }?.asJsonObject)
+        }
 
         val verified = obj.get("verified_update")?.takeIf { !it.isJsonNull }?.asJsonObject
         if (verified != null) {
@@ -147,15 +181,24 @@ object CommandRouter {
             overlay?.updateStatus(uiStatus)
         }
 
-        val planObj = obj.get("dispatched_plan")?.takeIf { !it.isJsonNull }?.asJsonObject
-        val cmdId = obj.get("dispatched_command_id")?.takeIf { !it.isJsonNull }?.asLong
-        val useSim = obj.get("use_simulator")?.asBoolean ?: false
         if (planObj != null && cmdId != null && !useSim) {
             executeLiveAccessibilityPlan(cmdId, planObj)
         }
     }
 
     private fun executeLiveAccessibilityPlan(cmdId: Long, plan: JsonObject) {
+        if (!hasVerifiedPublisherAuthorization) {
+            ZephyrusNative.reportGestureResultJson(cmdId, false, SystemClock.elapsedRealtime())
+            ZephyrusNative.handleTranscriptJson("cancel", deckCards, 0L, 0L, 0L, SystemClock.elapsedRealtime(),
+                sourceSessionId = ZephyrusNative.currentSessionId(), requireAudio = false)
+            _hudState.value = _hudState.value.copy(
+                commandStatus = LIVE_ACTION_BLOCK_REASON, pendingCount = 0, lastOutcomeOk = false
+            )
+            overlay?.updateStatus(LIVE_ACTION_BLOCK_REASON)
+            return
+        }
+        val sessionId = ZephyrusNative.currentSessionId()
+        if (!SentinelController.isSessionCurrent(sessionId)) return
         val acc = ZephyrusAccessibilityService.instance
         if (acc == null) {
             ZephyrusNative.reportGestureResultJson(cmdId, false, SystemClock.elapsedRealtime())
@@ -177,6 +220,7 @@ object CommandRouter {
         overlay?.setPassthrough(true)
         acc.playCard(slotX, slotY, zoneX, zoneY, gestureMode) { ok ->
             handler.post {
+                if (!SentinelController.isSessionCurrent(sessionId)) return@post
                 overlay?.setPassthrough(false)
                 ZephyrusNative.reportGestureResultJson(cmdId, ok, SystemClock.elapsedRealtime())
                 if (!ok) {
@@ -185,9 +229,11 @@ object CommandRouter {
                     overlay?.updateStatus("ERROR: $msg")
                 } else {
                     // Schedule verification checks over the next 1.6s window
-                    handler.postDelayed({ checkQueue() }, 350)
-                    handler.postDelayed({ checkQueue() }, 900)
-                    handler.postDelayed({ checkQueue() }, 1650)
+                    listOf(350L, 900L, 1650L).forEach { delayMs ->
+                        handler.postDelayed({
+                            if (SentinelController.isSessionCurrent(sessionId)) checkQueue()
+                        }, delayMs)
+                    }
                 }
             }
         }
@@ -208,6 +254,7 @@ object CommandRouter {
     }
 
     private fun speakObj(speechObj: JsonObject?) {
+        if (!SentinelController.isSessionCurrent(ZephyrusNative.currentSessionId())) return
         if (speechObj == null) return
         val text = speechObj.get("text")?.asString ?: return
         val prioStr = speechObj.get("priority")?.asString ?: "NORMAL"

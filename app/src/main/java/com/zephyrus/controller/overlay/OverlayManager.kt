@@ -1,353 +1,302 @@
 package com.zephyrus.controller.overlay
 
-import android.annotation.SuppressLint
+import android.app.KeyguardManager
 import android.content.Context
-import android.graphics.Color
 import android.graphics.PixelFormat
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
+import android.graphics.Rect
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import android.view.Gravity
-import android.view.MotionEvent
-import android.view.View
+import android.view.WindowInsets
 import android.view.WindowManager
-import android.widget.Button
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.TextView
-import com.zephyrus.controller.R
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.zephyrus.controller.accessibility.ZephyrusAccessibilityService
 import com.zephyrus.controller.capture.ScreenCaptureService
 import com.zephyrus.controller.command.CommandRouter
 import com.zephyrus.controller.detection.HandDetector
 import com.zephyrus.controller.lifecycle.SentinelController
 import com.zephyrus.controller.nativecore.ZephyrusNative
 import com.zephyrus.controller.speech.SpeechService
+import com.zephyrus.controller.ui.components.ZephyrusHud
+import com.zephyrus.controller.ui.components.ZephyrusHudState
+import com.zephyrus.controller.ui.theme.ZephyrusTheme
+import kotlin.math.roundToInt
 
-/**
- * Game-scoped ZEPHYRUS floating HUD with Compact and Expanded modes.
- * Renders only while Clash Royale is eligible; never covers cards or elixir bar.
- */
+/** A game-scoped window host. The HUD itself is shared with the explicit Practice preview. */
 class OverlayManager(private val context: Context) {
-
-    companion object {
-        private const val TAG = "ZephyrusHUD"
-        private const val COLOR_BG = 0xEB09090B.toInt()
-        private const val COLOR_BORDER = 0xFF27272F.toInt()
-        private const val COLOR_TEXT = 0xFFF4F4F5.toInt()
-        private const val COLOR_MUTED = 0xFFA1A1AA.toInt()
-        private const val COLOR_ACCENT = 0xFF38BDF8.toInt()
-        private const val COLOR_READY = 0xFF34D399.toInt()
-        private const val COLOR_WARN = 0xFFFBBF24.toInt()
-        private const val COLOR_ERROR = 0xFFF87171.toInt()
-    }
-
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
-
-    private var rootView: LinearLayout? = null
+    private var rootView: ComposeView? = null
+    private var owner: OverlayOwner? = null
     private var layoutParams: WindowManager.LayoutParams? = null
+    private var sessionId = 0L
+    private var safeBounds = Rect()
+    private var hudState by mutableStateOf(ZephyrusHudState())
+    private var expanded by mutableStateOf(false)
 
-    private var statusBadge: TextView? = null
-    private var micIndicator: TextView? = null
-    private var elixirView: TextView? = null
-    private var latencyView: TextView? = null
-    private var transcriptView: TextView? = null
-    private var expandedPanel: LinearLayout? = null
-    private var handView: TextView? = null
-    private var warningView: TextView? = null
-    private var expandBtn: Button? = null
-    private var muteBtn: Button? = null
-
-    private var isExpanded = false
-    private var isMuted = false
+    private val dragBy: (Float, Float) -> Unit = { dx, dy ->
+        layoutParams?.let {
+            it.x += dx.roundToInt()
+            it.y += dy.roundToInt()
+            clampAndUpdateWindow(force = true)
+        }
+    }
 
     private val refreshRunnable = object : Runnable {
         override fun run() {
+            if (rootView == null) return
+            if (!isEligible() || sessionId != SentinelController.snapshot.value.sessionId) {
+                hide()
+                SentinelController.refreshPermissions(context)
+                return
+            }
+            if (topSafeBounds() != safeBounds) {
+                val wasExpanded = expanded
+                hide()
+                show(wasExpanded)
+                return
+            }
             CommandRouter.checkQueue()
             refreshLiveMetrics()
-            handler.postDelayed(this, 250)
+            if (rootView != null) handler.postDelayed(this, 250L)
         }
     }
 
-    fun setPassthrough(enabled: Boolean) {
-        val params = layoutParams ?: return
-        val view = rootView ?: return
-        if (enabled) {
-            params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-        } else {
-            params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+    fun show(startExpanded: Boolean = defaultExpanded): Unit = onMain {
+        if (!isEligible()) {
+            hide()
+            return@onMain
         }
-        runCatching { windowManager.updateViewLayout(view, params) }
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
-    fun show(startExpanded: Boolean = false) {
-        if (rootView != null) return
-        isExpanded = startExpanded
-
-        val bg = GradientDrawable().apply {
-            setColor(COLOR_BG)
-            cornerRadius = 22f
-            setStroke(2, COLOR_BORDER)
+        if (rootView != null) {
+            if (sessionId == SentinelController.snapshot.value.sessionId) return@onMain
+            hide()
         }
-
-        val container = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            background = bg
-            setPadding(24, 16, 24, 16)
+        expanded = startExpanded
+        sessionId = SentinelController.snapshot.value.sessionId
+        hudState = ZephyrusHudState()
+        safeBounds = topSafeBounds()
+        val width = (safeBounds.width() - dp(24)).coerceAtMost(dp(360)).coerceAtLeast(1)
+        val maxHeightDp = (safeBounds.height() / context.resources.displayMetrics.density).coerceAtLeast(1f)
+        val windowOwner = OverlayOwner()
+        val view = ComposeView(context).apply {
+            setViewTreeLifecycleOwner(windowOwner)
+            setViewTreeSavedStateRegistryOwner(windowOwner)
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                ZephyrusTheme {
+                    ZephyrusHud(
+                        state = hudState,
+                        expanded = expanded,
+                        onExpandedChange = { expanded = it },
+                        onMute = { SentinelController.setManualPause(!hudState.muted) },
+                        onEmergencyStop = { SentinelController.emergencyStop() },
+                        modifier = Modifier.heightIn(max = maxHeightDp.dp),
+                        onDragBy = dragBy
+                    )
+                }
+            }
+            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> clampAndUpdateWindow() }
         }
-
-        // Top compact telemetry strip
-        val topRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-
-        val crest = ImageView(context).apply {
-            setImageResource(R.drawable.zephyrus_crest)
-            contentDescription = "ZEPHYRUS HUD"
-            layoutParams = LinearLayout.LayoutParams(42, 42).apply { rightMargin = 14 }
-        }
-        topRow.addView(crest)
-
-        val micDot = TextView(context).apply {
-            text = "●"
-            textSize = 13f
-            setTextColor(COLOR_ACCENT)
-            setPadding(0, 0, 8, 0)
-        }
-        micIndicator = micDot
-        topRow.addView(micDot)
-
-        val status = TextView(context).apply {
-            text = "LISTENING"
-            setTextColor(COLOR_TEXT)
-            textSize = 11f
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, 0, 14, 0)
-        }
-        statusBadge = status
-        topRow.addView(status)
-
-        val elixir = TextView(context).apply {
-            text = "--⚡"
-            setTextColor(COLOR_ACCENT)
-            textSize = 12f
-            typeface = Typeface.MONOSPACE
-            setPadding(0, 0, 12, 0)
-        }
-        elixirView = elixir
-        topRow.addView(elixir)
-
-        val latency = TextView(context).apply {
-            text = "--ms"
-            setTextColor(COLOR_READY)
-            textSize = 11f
-            typeface = Typeface.MONOSPACE
-        }
-        latencyView = latency
-        topRow.addView(latency)
-
-        container.addView(topRow)
-
-        val transcript = TextView(context).apply {
-            text = "Ready for voice command"
-            setTextColor(COLOR_MUTED)
-            textSize = 11f
-            maxLines = 2
-            setPadding(0, 6, 0, 4)
-        }
-        transcriptView = transcript
-        container.addView(transcript)
-
-        // Expanded details section
-        val expLayout = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            visibility = if (isExpanded) View.VISIBLE else View.GONE
-            setPadding(0, 4, 0, 6)
-        }
-        val hand = TextView(context).apply {
-            text = "Hand: waiting for frame..."
-            setTextColor(COLOR_READY)
-            textSize = 11f
-            typeface = Typeface.MONOSPACE
-        }
-        handView = hand
-        expLayout.addView(hand)
-
-        val warn = TextView(context).apply {
-            text = ""
-            setTextColor(COLOR_WARN)
-            textSize = 10f
-            visibility = View.GONE
-            setPadding(0, 4, 0, 0)
-        }
-        warningView = warn
-        expLayout.addView(warn)
-        expandedPanel = expLayout
-        container.addView(expLayout)
-
-        // Accessible compact controls row
-        val controls = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, 4, 0, 0)
-        }
-
-        val btnMute = makeHudButton("Mute") {
-            isMuted = !isMuted
-            SentinelController.setManualPause(isMuted)
-            muteBtn?.text = if (isMuted) "Unmute" else "Mute"
-            statusBadge?.text = if (isMuted) "PAUSED" else "LISTENING"
-        }
-        muteBtn = btnMute
-        controls.addView(btnMute)
-
-        val btnExp = makeHudButton(if (isExpanded) "Compact" else "Expand") {
-            isExpanded = !isExpanded
-            expandedPanel?.visibility = if (isExpanded) View.VISIBLE else View.GONE
-            expandBtn?.text = if (isExpanded) "Compact" else "Expand"
-        }
-        expandBtn = btnExp
-        controls.addView(btnExp)
-
-        val btnStop = makeHudButton("Stop", COLOR_ERROR) {
-            SentinelController.emergencyStop()
-        }
-        controls.addView(btnStop)
-        container.addView(controls)
-
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            width, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = 20
-            y = 120
+            x = safeBounds.left + dp(12)
+            y = safeBounds.top + dp(8)
         }
-
-        // Drag support on top header so user can keep HUD clear of any arena area
-        var startX = 0
-        var startY = 0
-        var touchX = 0f
-        var touchY = 0f
-        topRow.setOnTouchListener { _, ev ->
-            when (ev.action) {
-                MotionEvent.ACTION_DOWN -> {
-                    startX = params.x
-                    startY = params.y
-                    touchX = ev.rawX
-                    touchY = ev.rawY
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    params.x = startX + (ev.rawX - touchX).toInt()
-                    params.y = startY + (ev.rawY - touchY).toInt()
-                    runCatching { windowManager.updateViewLayout(container, params) }
-                    true
-                }
-                else -> false
-            }
-        }
-
+        rootView = view
         layoutParams = params
-        rootView = container
-        windowManager.addView(container, params)
-        CommandRouter.overlay = this
-
-        handler.removeCallbacks(refreshRunnable)
-        handler.post(refreshRunnable)
-        Log.i(TAG, "ZEPHYRUS floating HUD shown")
+        owner = windowOwner
+        try {
+            windowOwner.resume()
+            windowManager.addView(view, params)
+            CommandRouter.overlay = this
+            refreshLiveMetrics()
+            handler.post(refreshRunnable)
+            Log.i(TAG, "Compose HUD shown for session $sessionId")
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "Overlay unavailable", error)
+            hide()
+        }
     }
 
-    private fun makeHudButton(label: String, textColor: Int = COLOR_TEXT, onClick: () -> Unit): Button {
-        return Button(context).apply {
-            text = label
-            textSize = 10f
-            setTextColor(textColor)
-            setBackgroundColor(0xFF1A1A20.toInt())
-            minWidth = 0
-            minimumWidth = 0
-            minHeight = 0
-            minimumHeight = 0
-            setPadding(18, 10, 18, 10)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { rightMargin = 8 }
-            setOnClickListener { onClick() }
+    fun hide(): Unit = onMain {
+        handler.removeCallbacks(refreshRunnable)
+        val view = rootView
+        rootView = null
+        layoutParams = null
+        owner?.destroy()
+        owner = null
+        view?.disposeComposition()
+        if (view != null) runCatching { windowManager.removeViewImmediate(view) }
+        if (CommandRouter.overlay === this) CommandRouter.overlay = null
+        sessionId = 0L
+        hudState = ZephyrusHudState()
+    }
+
+    fun setPassthrough(enabled: Boolean): Unit = onMain {
+        if (!canRefresh(sessionId)) return@onMain
+        val params = layoutParams ?: return@onMain
+        params.flags = if (enabled) params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            else params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        clampAndUpdateWindow(force = true)
+    }
+
+    fun updateStatus(message: String): Unit {
+        val sourceSession = SentinelController.snapshot.value.sessionId
+        onMain {
+            if (!canRefresh(sourceSession)) return@onMain
+            hudState = hudState.copy(commandStatus = message)
         }
+    }
+
+    fun updateHandDisplay(hand: Map<Int, String>): Unit {
+        val sourceSession = SentinelController.snapshot.value.sessionId
+        onMain {
+            if (!canRefresh(sourceSession)) return@onMain
+            hudState = hudState.copy(hand = (0..3).map { hand[it] ?: "?" }, nextCard = hand[4])
+        }
+    }
+
+    private fun canRefresh(sourceSession: Long): Boolean {
+        if (rootView == null) return false
+        if (sourceSession != sessionId || sessionId != SentinelController.snapshot.value.sessionId || !isEligible()) {
+            hide()
+            return false
+        }
+        return true
     }
 
     private fun refreshLiveMetrics() {
-        val svc = SpeechService.instance
-        val vadActive = svc?.isVoiceActivityDetected == true
-        micIndicator?.setTextColor(
-            when {
-                isMuted -> COLOR_WARN
-                vadActive -> COLOR_READY
-                svc?.isActivelyListening() == true -> COLOR_ACCENT
-                else -> COLOR_MUTED
+        if (!canRefresh(sessionId)) return
+        val speech = SpeechService.instance
+        val listening = speech?.isActivelyListening() == true
+        val hearing = listening && speech?.isVoiceActivityDetected == true
+        val router = CommandRouter.hudState.value
+        val elixir = HandDetector.currentElixir
+        val elixirFresh = elixir.status == "VALID" && elixir.timestampMs > 0L &&
+            SystemClock.elapsedRealtime() - elixir.timestampMs in 0L..1000L
+        val captureActive = ScreenCaptureService.instance?.isProjectionActive() == true
+        hudState = hudState.copy(
+            status = when {
+                hearing -> "Hearing voice"
+                listening -> "Listening"
+                speech != null && !speech.isReady() -> "Loading offline voice"
+                else -> "Microphone off"
+            },
+            microphoneListening = listening,
+            voiceDetected = hearing,
+            muted = SentinelController.snapshot.value.manuallyPaused,
+            elixir = if (elixirFresh) elixir.integerValue else null,
+            elixirConfidence = if (elixirFresh) elixir.confidence else null,
+            lastTranscript = router.lastTranscript,
+            commandStatus = router.commandStatus,
+            pendingCount = router.pendingCount,
+            lastSpeechToActionMs = router.lastSpeechToActionMs,
+            lastSpeechToVerifiedMs = router.lastSpeechToVerifiedMs,
+            lastOutcomeOk = router.lastOutcomeOk,
+            warning = when {
+                !CommandRouter.hasVerifiedPublisherAuthorization -> CommandRouter.LIVE_ACTION_BLOCK_REASON
+                !captureActive -> "Screen capture inactive. Open ZEPHYRUS to grant consent."
+                else -> null
             }
         )
-        statusBadge?.text = when {
-            isMuted -> "PAUSED"
-            vadActive -> "HEARING"
-            svc?.isActivelyListening() == true -> "LISTENING"
-            else -> "STANDBY"
-        }
+    }
 
-        val el = HandDetector.currentElixir
-        elixirView?.text = if (el.status == "VALID") {
-            "${el.integerValue}⚡ ${(el.confidence * 100).toInt()}%"
-        } else {
-            "--⚡"
-        }
+    private fun isEligible(): Boolean = runCatching {
+        val snapshot = SentinelController.snapshot.value
+        val permissions = SentinelController.readPermissions(context)
+        snapshot.masterEnabled && !snapshot.practiceMode && !snapshot.screenLocked &&
+            snapshot.foregroundPackage == SentinelController.CLASH_ROYALE_PACKAGE &&
+            SentinelController.isSessionCurrent(snapshot.sessionId) &&
+            ZephyrusNative.isAudioAllowed() && permissions.microphone && permissions.overlay &&
+            permissions.accessibility && ZephyrusAccessibilityService.instance != null &&
+            context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == false &&
+            context.getSystemService(PowerManager::class.java)?.isInteractive == true
+    }.getOrDefault(false)
 
-        val hud = CommandRouter.hudState.value
-        latencyView?.text = hud.lastSpeechToActionMs?.let { "${it}ms" } ?: "--ms"
-        if (hud.lastTranscript.isNotBlank()) {
-            transcriptView?.text = "\"${hud.lastTranscript}\" · ${hud.commandStatus}"
+    private fun clampAndUpdateWindow(force: Boolean = false) {
+        val view = rootView ?: return
+        val params = layoutParams ?: return
+        if (sessionId != SentinelController.snapshot.value.sessionId || !isEligible()) {
+            hide()
+            return
         }
-
-        val captureActive = ScreenCaptureService.instance?.isProjectionActive() == true
-        warningView?.apply {
-            if (!captureActive) {
-                text = "Screen capture inactive — tap ZEPHYRUS to grant consent"
-                visibility = View.VISIBLE
-            } else {
-                visibility = View.GONE
-            }
+        val oldX = params.x
+        val oldY = params.y
+        params.x = params.x.coerceIn(safeBounds.left, (safeBounds.right - view.width).coerceAtLeast(safeBounds.left))
+        params.y = params.y.coerceIn(safeBounds.top, (safeBounds.bottom - view.height).coerceAtLeast(safeBounds.top))
+        if (!force && params.x == oldX && params.y == oldY) return
+        try {
+            windowManager.updateViewLayout(view, params)
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "Overlay window no longer available", error)
+            hide()
         }
     }
 
-    fun updateStatus(message: String) {
-        handler.post {
-            transcriptView?.text = message
+    private fun topSafeBounds(): Rect {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val metrics = windowManager.currentWindowMetrics
+            val insets = metrics.windowInsets.getInsetsIgnoringVisibility(
+                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+            )
+            return Rect(
+                insets.left, insets.top,
+                metrics.bounds.width() - insets.right,
+                (metrics.bounds.height() * 0.45f).toInt().coerceAtLeast(insets.top + 1)
+            )
         }
+        val metrics = context.resources.displayMetrics
+        return Rect(dp(8), dp(32), metrics.widthPixels - dp(8), (metrics.heightPixels * 0.45f).toInt())
     }
 
-    fun updateHandDisplay(hand: Map<Int, String>) {
-        handler.post {
-            val slots = (0..3).map { hand[it] ?: "?" }
-            val next = hand[4] ?: "?"
-            val pending = ZephyrusNative.getPendingQueueJson()
-            val pendingTag = if (pending != "[]" && pending.length > 4) "\nQueue active" else ""
-            handView?.text = "Hand: ${slots.joinToString(" | ")} · Next: $next$pendingTag"
-        }
+    private fun dp(value: Int): Int = (value * context.resources.displayMetrics.density).roundToInt()
+
+    private inline fun onMain(crossinline action: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) action() else handler.post { action() }
     }
 
-    fun hide() {
-        handler.removeCallbacks(refreshRunnable)
-        rootView?.let {
-            runCatching { windowManager.removeView(it) }
-            rootView = null
-            layoutParams = null
+    private class OverlayOwner : LifecycleOwner, SavedStateRegistryOwner {
+        private val registry = LifecycleRegistry(this)
+        private val savedState = SavedStateRegistryController.create(this)
+        override val lifecycle: Lifecycle get() = registry
+        override val savedStateRegistry: SavedStateRegistry get() = savedState.savedStateRegistry
+
+        init {
+            savedState.performAttach()
+            savedState.performRestore(null)
+            registry.currentState = Lifecycle.State.CREATED
         }
-        Log.i(TAG, "ZEPHYRUS floating HUD hidden")
+
+        fun resume() { registry.currentState = Lifecycle.State.RESUMED }
+        fun destroy() { registry.currentState = Lifecycle.State.DESTROYED }
+    }
+
+    companion object {
+        private const val TAG = "ZephyrusHUD"
+        @Volatile var defaultExpanded: Boolean = false
     }
 }

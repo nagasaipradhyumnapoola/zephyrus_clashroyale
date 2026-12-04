@@ -25,6 +25,8 @@ import com.zephyrus.controller.deck.DeckManager
 import com.zephyrus.controller.lifecycle.SentinelController
 import com.zephyrus.controller.nativecore.ZephyrusNative
 import java.io.File
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
 data class SpeechRecognitionEvent(
@@ -32,8 +34,78 @@ data class SpeechRecognitionEvent(
     val onsetMs: Long,
     val endpointMs: Long,
     val recognitionDoneMs: Long,
-    val isPartial: Boolean
+    val isPartial: Boolean,
+    val sessionId: Long = 0L
 )
+
+/**
+ * Estimates VAD boundaries from PCM positions anchored to recorder start. This is not
+ * an acoustic ground-truth timestamp; it includes recorder-clock/driver uncertainty.
+ */
+internal class SpeechSampleTimeline(
+    private val captureStartedMs: Long,
+    private val sampleRate: Int = 16000
+) {
+    private var capturedSamples = 0L
+    private var currentChunkStart = 0L
+    private var vadOriginSample = 0L
+    private var utteranceFloorSample = 0L
+    private var onsetSample: Long? = null
+    private var completedOnsetSample: Long? = null
+    private var completedEndSample: Long? = null
+    private var activeEndSample: Long? = null
+
+    fun captured(sampleCount: Int) {
+        require(sampleCount >= 0)
+        currentChunkStart = capturedSamples
+        capturedSamples += sampleCount
+    }
+
+    fun resetVad() {
+        vadOriginSample = capturedSamples
+        clearUtterance()
+    }
+
+    fun completedVadSegment(startSample: Int, sampleCount: Int) {
+        if (startSample < 0 || sampleCount <= 0) return
+        val start = vadOriginSample + startSample
+        val end = start + sampleCount
+        if (end <= utteranceFloorSample || end > capturedSamples) return
+        val boundedStart = start.coerceAtLeast(utteranceFloorSample)
+        completedOnsetSample = minOf(completedOnsetSample ?: boundedStart, boundedStart)
+        completedEndSample = maxOf(completedEndSample ?: end, end)
+    }
+
+    fun speechActivity(active: Boolean) {
+        if (!active) return
+        onsetSample = onsetSample ?: currentChunkStart.coerceAtLeast(utteranceFloorSample)
+        activeEndSample = capturedSamples
+        // A newer active segment supersedes the completed boundary from a previous pause.
+        completedEndSample = null
+    }
+
+    /** Returns estimated onset/end; missing VAD evidence cannot become measured speech. */
+    fun finishUtterance(recognitionDoneMs: Long): Pair<Long, Long>? {
+        val onset = completedOnsetSample ?: onsetSample
+        val end = completedEndSample ?: activeEndSample
+        val result = if (onset != null && end != null) {
+            val onsetMs = sampleTimeMs(onset).coerceAtMost(recognitionDoneMs)
+            onsetMs to sampleTimeMs(end).coerceIn(onsetMs, recognitionDoneMs)
+        } else null
+        clearUtterance()
+        return result
+    }
+
+    private fun sampleTimeMs(sample: Long): Long = captureStartedMs + sample * 1000L / sampleRate
+
+    private fun clearUtterance() {
+        utteranceFloorSample = capturedSamples
+        onsetSample = null
+        completedOnsetSample = null
+        completedEndSample = null
+        activeEndSample = null
+    }
+}
 
 /**
  * Game-scoped offline streaming speech recognizer using Silero VAD (int8) +
@@ -48,8 +120,9 @@ class SpeechService : Service() {
         private const val SAMPLE_RATE = 16000
         private const val STREAM_MODEL_DIR = "sherpa-onnx-streaming-zipformer-en-20M-2023-02-17-mobile"
         private const val VAD_MODEL_ASSET = "silero_vad.int8.onnx"
+        private val modelExtractionLock = Any()
 
-        var instance: SpeechService? = null
+        @Volatile var instance: SpeechService? = null
             private set
 
         @Volatile
@@ -57,6 +130,11 @@ class SpeechService : Service() {
     }
 
     private val handler = Handler(Looper.getMainLooper())
+    private val resourceLock = Any()
+    private val listenGeneration = AtomicLong(0L)
+    @Volatile private var destroyed = false
+    private var serviceSessionId = 0L
+    private var isModelLoading = false
 
     private var vad: Vad? = null
     private var onlineRecognizer: OnlineRecognizer? = null
@@ -80,6 +158,13 @@ class SpeechService : Service() {
     var onTranscript: ((text: String, latencyMs: Long) -> Unit)? = null
     var onRecognitionEvent: ((SpeechRecognitionEvent) -> Unit)? = null
     var onPartialTranscript: ((String) -> Unit)? = null
+    var onReady: (() -> Unit)? = null
+        set(value) {
+            field = value
+            if (value != null && isReady()) {
+                handler.post { if (!destroyed && isReady() && onReady === value) value() }
+            }
+        }
 
     fun isReady(): Boolean = isModelLoaded
     fun isActivelyListening(): Boolean = isListening
@@ -89,12 +174,24 @@ class SpeechService : Service() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        serviceSessionId = ZephyrusNative.currentSessionId()
+        SentinelController.onSpeechServiceCreated(this)
         Log.i(TAG, "SpeechService created")
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         createNotificationChannel()
-        startForeground(NOTIFICATION_ID, buildNotification())
+        try {
+            startForeground(NOTIFICATION_ID, buildNotification())
+        } catch (e: RuntimeException) {
+            postServiceError("Microphone service could not start: ${e.javaClass.simpleName}", serviceSessionId)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        synchronized(resourceLock) {
+            if (destroyed || isModelLoaded || isModelLoading) return START_NOT_STICKY
+            isModelLoading = true
+        }
         thread(name = "Zephyrus-ModelLoad") {
             loadModels()
         }
@@ -102,42 +199,55 @@ class SpeechService : Service() {
     }
 
     private fun loadModels() {
-        if (isModelLoaded) return
+        var loadedVad: Vad? = null
+        var loadedRecognizer: OnlineRecognizer? = null
         try {
             val startTime = SystemClock.elapsedRealtime()
-            extractModelFiles(application)
+            synchronized(modelExtractionLock) { extractModelFiles(application) }
+            if (destroyed || !ZephyrusNative.isSessionEligible(serviceSessionId)) return
             val filesDir = application.filesDir.absolutePath
 
-            val vadConfig = VadModelConfig(
-                sileroVadModelConfig = SileroVadModelConfig(
-                    model = "$filesDir/$VAD_MODEL_ASSET",
-                    minSilenceDuration = 0.22f,
-                    minSpeechDuration = 0.20f,
-                    threshold = vadThreshold.coerceIn(0.25f, 0.85f),
-                    windowSize = 512,
-                ),
-                sampleRate = SAMPLE_RATE,
-            )
-            vad = Vad(config = vadConfig)
+            val vadConfig = buildVadModelConfig(filesDir)
+            loadedVad = Vad(config = vadConfig)
 
             val recognizerConfig = buildOnlineRecognizerConfig(filesDir)
-            onlineRecognizer = OnlineRecognizer(config = recognizerConfig)
-            isModelLoaded = true
+            loadedRecognizer = OnlineRecognizer(config = recognizerConfig)
+            synchronized(resourceLock) {
+                if (destroyed || !ZephyrusNative.isSessionEligible(serviceSessionId)) return
+                vad = loadedVad
+                onlineRecognizer = loadedRecognizer
+                loadedVad = null
+                loadedRecognizer = null
+                isModelLoaded = true
+            }
 
             val elapsed = SystemClock.elapsedRealtime() - startTime
             Log.i(TAG, "Streaming Zipformer + Silero VAD loaded in ${elapsed}ms")
 
-            if (ZephyrusNative.isAudioAllowed() && !isListening) {
-                startListening()
-            }
-        } catch (e: Exception) {
+            handler.post { if (!destroyed && isReady()) onReady?.invoke() }
+        } catch (e: Throwable) {
             Log.e(TAG, "STT model load failed: ${e.message}", e)
             isModelLoaded = false
-            SentinelController.init(applicationContext)
+            postServiceError("Offline speech models could not load", serviceSessionId)
+        } finally {
+            loadedRecognizer?.release()
+            loadedVad?.release()
+            synchronized(resourceLock) { isModelLoading = false }
         }
     }
 
-    private fun buildOnlineRecognizerConfig(filesDir: String): OnlineRecognizerConfig {
+    internal fun buildVadModelConfig(filesDir: String) = VadModelConfig(
+        sileroVadModelConfig = SileroVadModelConfig(
+            model = "$filesDir/$VAD_MODEL_ASSET",
+            minSilenceDuration = 0.22f,
+            minSpeechDuration = 0.20f,
+            threshold = vadThreshold.coerceIn(0.25f, 0.85f),
+            windowSize = 512,
+        ),
+        sampleRate = SAMPLE_RATE,
+    )
+
+    internal fun buildOnlineRecognizerConfig(filesDir: String): OnlineRecognizerConfig {
         val modelDir = "$filesDir/$STREAM_MODEL_DIR"
         return OnlineRecognizerConfig(
             featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
@@ -177,13 +287,7 @@ class SpeechService : Service() {
         }
     }
 
-    private fun extractModelFiles(context: Context) {
-        val modelOutDir = File(context.filesDir, STREAM_MODEL_DIR)
-        val encoderFile = File(modelOutDir, "encoder-epoch-99-avg-1.int8.onnx")
-        val vadFile = File(context.filesDir, VAD_MODEL_ASSET)
-        if (encoderFile.exists() && vadFile.exists()) return
-
-        modelOutDir.mkdirs()
+    internal fun extractModelFiles(context: Context) {
         val assetFiles = listOf(
             VAD_MODEL_ASSET,
             "hotwords.txt",
@@ -196,164 +300,211 @@ class SpeechService : Service() {
             val outFile = File(context.filesDir, assetPath)
             outFile.parentFile?.mkdirs()
             context.assets.open(assetPath).use { input ->
-                outFile.outputStream().use { output ->
+                // Every dependency must be present; interrupted extraction is replaced atomically.
+                val temporary = File(outFile.parentFile, "${outFile.name}.partial")
+                temporary.outputStream().use { output ->
                     input.copyTo(output)
+                }
+                check(temporary.length() > 0L && temporary.renameTo(outFile)) {
+                    "Unable to extract $assetPath"
                 }
             }
         }
     }
 
     fun startListening() {
-        if (isListening || !isModelLoaded) return
-        if (!ZephyrusNative.isAudioAllowed()) {
-            Log.w(TAG, "STT start blocked: session not eligible for audio capture")
-            return
-        }
-        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            return
-        }
+        synchronized(resourceLock) {
+            if (destroyed || isListening || recordingThread != null || !isModelLoaded) return
+            val sessionId = ZephyrusNative.currentSessionId()
+            if (!ZephyrusNative.isAudioAllowed() || !ZephyrusNative.isSessionEligible(sessionId)) return
+            if (ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) return
 
-        val minBuf = AudioRecord.getMinBufferSize(
-            SAMPLE_RATE,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT
-        )
-        val source = MediaRecorder.AudioSource.VOICE_COMMUNICATION
-        audioRecord = AudioRecord(
-            source,
-            SAMPLE_RATE,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-            minBuf * 2
-        )
-        if (audioRecord?.state != AudioRecord.STATE_INITIALIZED) {
-            audioRecord?.release()
-            audioRecord = AudioRecord(
-                MediaRecorder.AudioSource.MIC,
-                SAMPLE_RATE,
-                AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-                minBuf * 2
-            )
+            var rec: AudioRecord? = null
+            var localAec: AcousticEchoCanceler? = null
+            try {
+                val minBuf = AudioRecord.getMinBufferSize(SAMPLE_RATE,
+                    AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+                check(minBuf > 0) { "Unsupported microphone format" }
+                fun createRecorder(source: Int) = AudioRecord(source, SAMPLE_RATE,
+                    AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, minBuf * 2)
+                rec = createRecorder(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
+                if (rec.state != AudioRecord.STATE_INITIALIZED) {
+                    rec.release()
+                    rec = createRecorder(MediaRecorder.AudioSource.MIC)
+                }
+                check(rec.state == AudioRecord.STATE_INITIALIZED) { "Microphone initialization failed" }
+                val recorder = rec
+                if (AcousticEchoCanceler.isAvailable()) {
+                    localAec = runCatching {
+                        AcousticEchoCanceler.create(recorder.audioSessionId)?.apply { enabled = true }
+                    }.getOrNull()
+                }
+                // Permission/session may change while Android creates the recording resources.
+                if (!ZephyrusNative.isAudioAllowed() || !ZephyrusNative.isSessionEligible(sessionId)) {
+                    localAec?.release()
+                    recorder.release()
+                    return
+                }
+                recorder.startRecording()
+                val captureStartedMs = SystemClock.elapsedRealtime()
+                check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING)
+                audioRecord = recorder
+                aec = localAec
+                val generation = listenGeneration.incrementAndGet()
+                isListening = true
+                val recognizer = checkNotNull(onlineRecognizer)
+                val detector = checkNotNull(vad)
+                recordingThread = thread(start = false, name = "Zephyrus-AudioLoop") {
+                    processStreamingAudio(recorder, recognizer, detector, sessionId, generation, captureStartedMs)
+                }.also { it.start() }
+            } catch (e: RuntimeException) {
+                runCatching { localAec?.release() }
+                runCatching { rec?.release() }
+                isListening = false
+                postServiceError("Microphone unavailable: ${e.javaClass.simpleName}", sessionId)
+            }
         }
-        if (audioRecord?.state != AudioRecord.STATE_INITIALIZED) {
-            Log.e(TAG, "AudioRecord init failed")
-            return
-        }
-
-        val rec = audioRecord!!
-        if (AcousticEchoCanceler.isAvailable()) {
-            aec = AcousticEchoCanceler.create(rec.audioSessionId)?.apply { enabled = true }
-        }
-
-        rec.startRecording()
-        isListening = true
-        vad?.reset()
-
-        recordingThread = thread(name = "Zephyrus-AudioLoop") {
-            processStreamingAudio()
-        }
-        Log.i(TAG, "Streaming listening started")
     }
 
     fun stopListening() {
-        if (!isListening) return
-        isListening = false
-        isVoiceActivityDetected = false
-        try {
-            recordingThread?.join(800)
-        } catch (_: InterruptedException) {
+        synchronized(resourceLock) {
+            listenGeneration.incrementAndGet()
+            isListening = false
+            isVoiceActivityDetected = false
+            // Stop first to unblock read. The recording thread owns release and the model handles.
+            runCatching { audioRecord?.stop() }
         }
-        recordingThread = null
-        try {
-            aec?.release()
-        } catch (_: Exception) {
-        }
-        aec = null
-        try {
-            audioRecord?.stop()
-            audioRecord?.release()
-        } catch (_: Exception) {
-        }
-        audioRecord = null
-        Log.i(TAG, "Streaming listening stopped")
     }
 
-    private fun processStreamingAudio() {
-        val chunkSize = 512
-        val shortBuf = ShortArray(chunkSize)
-        val floatBuf = FloatArray(chunkSize)
-        val recognizer = onlineRecognizer ?: return
-        val stream = recognizer.createStream()
-        var speechOnsetMs = 0L
-        var lastPartial = ""
+    private fun isCurrentListening(sessionId: Long, generation: Long): Boolean =
+        !destroyed && isListening && listenGeneration.get() == generation &&
+            ZephyrusNative.isSessionEligible(sessionId) && ZephyrusNative.isAudioAllowed()
 
+    private fun processStreamingAudio(
+        recorder: AudioRecord,
+        recognizer: OnlineRecognizer,
+        detector: Vad,
+        sessionId: Long,
+        generation: Long,
+        captureStartedMs: Long
+    ) {
+        var stream: OnlineStream? = null
         try {
-            while (isListening && ZephyrusNative.isAudioAllowed()) {
-                val readCount = audioRecord?.read(shortBuf, 0, shortBuf.size) ?: break
-                if (readCount <= 0) continue
-
-                // Gate microphone frames while ZEPHYRUS TTS is speaking to prevent self-recognition
+            stream = recognizer.createStream()
+            detector.reset()
+            val shortBuf = ShortArray(512)
+            val floatBuf = FloatArray(512)
+            val timeline = SpeechSampleTimeline(captureStartedMs, SAMPLE_RATE)
+            var lastPartial = ""
+            var echoWasGated = false
+            while (isCurrentListening(sessionId, generation)) {
+                val readCount = recorder.read(shortBuf, 0, shortBuf.size)
+                // Never feed audio read across a session exit or revoke into either model.
+                if (!isCurrentListening(sessionId, generation)) break
+                if (readCount < 0) error("Microphone read failed: $readCount")
+                if (readCount == 0) continue
+                timeline.captured(readCount)
                 if (EchoSpeechManager.shouldGateMicrophone()) {
+                    if (!echoWasGated) {
+                        recognizer.reset(stream)
+                        detector.reset()
+                        timeline.resetVad()
+                    }
+                    echoWasGated = true
                     isVoiceActivityDetected = false
+                    lastPartial = ""
                     continue
                 }
-
-                for (i in 0 until readCount) {
-                    floatBuf[i] = shortBuf[i] / 32768.0f
+                // Discard the first read after playback: it can contain buffered output audio.
+                if (echoWasGated) {
+                    echoWasGated = false
+                    timeline.resetVad()
+                    continue
                 }
-
-                vad?.acceptWaveform(if (readCount == chunkSize) floatBuf else floatBuf.copyOf(readCount))
-                val speechNow = vad?.isSpeechDetected() == true
-                if (speechNow && !isVoiceActivityDetected) {
-                    speechOnsetMs = SystemClock.elapsedRealtime()
+                for (i in 0 until readCount) floatBuf[i] = shortBuf[i] / 32768.0f
+                val samples = if (readCount == floatBuf.size) floatBuf else floatBuf.copyOf(readCount)
+                detector.acceptWaveform(samples)
+                // Read sample boundaries before freeing completed VAD segments. Using callback
+                // delivery time here would hide endpoint silence and model decode delay.
+                while (!detector.empty()) {
+                    val segment = detector.front()
+                    timeline.completedVadSegment(segment.start, segment.samples.size)
+                    detector.pop()
                 }
+                val speechNow = detector.isSpeechDetected()
+                timeline.speechActivity(speechNow)
                 isVoiceActivityDetected = speechNow
-
-                stream.acceptWaveform(if (readCount == chunkSize) floatBuf else floatBuf.copyOf(readCount), SAMPLE_RATE)
-                while (recognizer.isReady(stream)) {
+                if (!isCurrentListening(sessionId, generation)) break
+                stream.acceptWaveform(samples, SAMPLE_RATE)
+                while (isCurrentListening(sessionId, generation) && recognizer.isReady(stream)) {
                     recognizer.decode(stream)
                 }
-
-                val currentText = recognizer.getResult(stream).text.trim().lowercase()
-                if (currentText.isNotEmpty() && currentText != lastPartial) {
-                    lastPartial = currentText
-                    handler.post { onPartialTranscript?.invoke(currentText) }
+                if (!isCurrentListening(sessionId, generation)) break
+                val text = recognizer.getResult(stream).text.trim().lowercase(Locale.ROOT)
+                if (text.isNotEmpty() && text != lastPartial) {
+                    lastPartial = text
+                    handler.post {
+                        if (isCurrentListening(sessionId, generation) && !EchoSpeechManager.shouldGateMicrophone()) {
+                            onPartialTranscript?.invoke(text)
+                        }
+                    }
                 }
-
                 if (recognizer.isEndpoint(stream)) {
-                    val endpointMs = SystemClock.elapsedRealtime()
-                    val finalResult = recognizer.getResult(stream).text.trim().lowercase()
                     recognizer.reset(stream)
                     lastPartial = ""
                     isVoiceActivityDetected = false
-
-                    if (finalResult.isNotBlank() && !EchoSpeechManager.isSelfEchoTranscript(finalResult)) {
-                        val recogDoneMs = SystemClock.elapsedRealtime()
-                        val latency = (recogDoneMs - endpointMs).coerceAtLeast(1L)
-                        val onset = if (speechOnsetMs > 0L) speechOnsetMs else endpointMs
-                        handler.post {
-                            onRecognitionEvent?.invoke(
-                                SpeechRecognitionEvent(
-                                    text = finalResult,
-                                    onsetMs = onset,
-                                    endpointMs = endpointMs,
-                                    recognitionDoneMs = recogDoneMs,
-                                    isPartial = false
-                                )
-                            )
-                            onTranscript?.invoke(finalResult, latency)
+                    val doneMs = SystemClock.elapsedRealtime()
+                    val boundaries = timeline.finishUtterance(doneMs) ?: continue
+                    val onset = boundaries.first
+                    val endpointMs = boundaries.second
+                    if (text.isBlank() || EchoSpeechManager.isSelfEchoTranscript(text)) continue
+                    val event = SpeechRecognitionEvent(text, onset, endpointMs, doneMs, false, sessionId)
+                    handler.post {
+                        if (isCurrentListening(sessionId, generation) &&
+                            !EchoSpeechManager.shouldGateMicrophone() && !EchoSpeechManager.isSelfEchoTranscript(text)) {
+                            // Rich callback is authoritative; legacy callback is only a fallback.
+                            val receiver = onRecognitionEvent
+                            if (receiver != null) receiver(event)
+                            else onTranscript?.invoke(text, (doneMs - endpointMs).coerceAtLeast(1L))
                         }
                     }
-                    speechOnsetMs = 0L
                 }
             }
-        } catch (e: Exception) {
-            if (isListening) Log.e(TAG, "Streaming STT error: ${e.message}", e)
+        } catch (e: Throwable) {
+            if (isCurrentListening(sessionId, generation)) {
+                Log.e(TAG, "Offline speech stopped", e)
+                postServiceError("Offline speech capture failed", sessionId)
+            }
         } finally {
-            stream.release()
+            runCatching { stream?.release() }
+            synchronized(resourceLock) {
+                runCatching { recorder.stop() }
+                runCatching { recorder.release() }
+                runCatching { aec?.release() }
+                aec = null
+                audioRecord = null
+                recordingThread = null
+                isListening = false
+                isVoiceActivityDetected = false
+                if (destroyed) releaseModelsLocked()
+            }
+        }
+    }
+
+    private fun releaseModelsLocked() {
+        onlineRecognizer?.release()
+        onlineRecognizer = null
+        vad?.release()
+        vad = null
+        isModelLoaded = false
+    }
+
+    private fun postServiceError(detail: String, sessionId: Long) {
+        handler.post {
+            if (!destroyed && ZephyrusNative.isSessionEligible(sessionId)) {
+                SentinelController.onSpeechServiceError(detail)
+            }
         }
     }
 
@@ -387,14 +538,20 @@ class SpeechService : Service() {
     }
 
     override fun onDestroy() {
-        super.onDestroy()
+        destroyed = true
+        onReady = null
+        onRecognitionEvent = null
+        onTranscript = null
+        onPartialTranscript = null
+        handler.removeCallbacksAndMessages(null)
         stopListening()
-        onlineRecognizer?.release()
-        onlineRecognizer = null
-        vad?.release()
-        vad = null
-        isModelLoaded = false
-        instance = null
+        synchronized(resourceLock) {
+            // A native decode cannot safely be freed while its worker still uses it.
+            if (recordingThread == null) releaseModelsLocked()
+        }
+        if (instance === this) instance = null
+        super.onDestroy()
+        SentinelController.onSpeechServiceDestroyed()
         Log.i(TAG, "SpeechService destroyed")
     }
 }

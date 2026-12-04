@@ -119,23 +119,11 @@ fun VoiceScreen(settingsRepo: SettingsRepository) {
             }
 
             Spacer(modifier = Modifier.height(8.dp))
-            Button(
-                onClick = {
-                    EchoSpeechManager.speak(
-                        "ZEPHYRUS is ready. You have eight elixir.",
-                        EchoPriority.URGENT,
-                        "voice_preview",
-                        4000L,
-                        forcePreview = true
-                    )
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = ZephyrusSpacing.minTouchTarget),
-                shape = RoundedCornerShape(ZephyrusSpacing.cornerRadius)
-            ) {
-                Text("Preview Offline Voice")
-            }
+            Text(
+                "Spoken feedback is available during an active game session or explicitly enabled Practice Arena voice session.",
+                style = ZephyrusTypography.Caption,
+                color = ZephyrusColors.TextSecondary
+            )
         }
     }
 }
@@ -162,6 +150,7 @@ fun DeckScreen(activity: MainActivity) {
     val deck by activity.deckCards
     val warning by activity.deckModelWarning
     var deckInput by remember { mutableStateOf("") }
+    var importError by remember { mutableStateOf<String?>(null) }
     var selectedExplanation by remember { mutableStateOf<String?>(null) }
 
     Column(
@@ -217,7 +206,10 @@ fun DeckScreen(activity: MainActivity) {
             Spacer(modifier = Modifier.height(6.dp))
             OutlinedTextField(
                 value = deckInput,
-                onValueChange = { deckInput = it },
+                onValueChange = { deckInput = it; importError = null },
+                label = { Text("Deck link") },
+                isError = importError != null,
+                supportingText = { importError?.let { Text(it) } },
                 placeholder = { Text("https://link.clashroyale.com/deck/en?deck=...") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
@@ -229,6 +221,9 @@ fun DeckScreen(activity: MainActivity) {
                     if (!parsed.isNullOrEmpty()) {
                         activity.applyImportedDeck(parsed)
                         deckInput = ""
+                        importError = null
+                    } else {
+                        importError = "Use a deck link containing exactly eight different supported card IDs."
                     }
                 },
                 modifier = Modifier

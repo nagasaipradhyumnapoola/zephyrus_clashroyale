@@ -26,7 +26,7 @@ The project retains the original MIT License copyright notice:
 ## Newly Engineered ZEPHYRUS Components
 
 - `zephyrus-core` Rust crate (`intent`, `aliases`, `game_state`, `elixir`, `spatial`, `scheduler`, `validator`, `verify`, `knowledge`, `response`, `telemetry`, `session`, `delta`, `jni_bridge`)
-- Game-scoped lifecycle controller (`Sentinel`, `Session`, `Guardian`) using `UsageStatsManager` / `AccessibilityService` foreground eligibility and strict out-of-game suspension
+- Game-scoped lifecycle controller (`Sentinel`, `Session`, `Guardian`) using AccessibilityService foreground events, activity ownership and fail-closed suspension
 - Bidirectional offline TTS (`Echo`) with feedback modes (`Minimal`, `Normal`, `Beginner`, `Silent`) and TTS self-recognition echo gating
 - Live elixir estimation engine and calibrated multi-aspect spatial engine
 - Structured command lifecycle (`Recognized -> Interpreted -> Validated -> Pending -> Executing -> Verified / Failed / Cancelled / Expired`)

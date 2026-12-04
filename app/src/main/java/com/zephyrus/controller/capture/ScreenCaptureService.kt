@@ -18,13 +18,17 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.util.Log
 import android.view.WindowManager
 import com.zephyrus.controller.R
 import com.zephyrus.controller.lifecycle.SentinelController
+import com.zephyrus.controller.nativecore.ZephyrusNative
 import java.util.concurrent.atomic.AtomicLong
-import java.util.concurrent.atomic.AtomicReference
+
+data class CapturedPixels(val pixels: IntArray, val width: Int, val height: Int,
+    val capturedAtMs: Long, val sessionId: Long)
 
 class ScreenCaptureService : Service() {
 
@@ -40,23 +44,57 @@ class ScreenCaptureService : Service() {
             private set
 
         @Volatile
-        var isPaused: Boolean = false
+        var isPaused: Boolean = true
+            set(value) {
+                if (field == value) return
+                field = true
+                // Stop rendering into the reader while suspended; retain only the consent session.
+                runCatching { instance?.virtualDisplay?.surface = null }
+                instance?.clearFrames()
+                if (!value) {
+                    instance?.discardQueuedImages()
+                    instance?.resumeAfterNanos = System.nanoTime()
+                    field = false
+                    val service = instance
+                    if (service != null && service.frameAllowed(ZephyrusNative.currentSessionId())) {
+                        runCatching { service.virtualDisplay?.surface = service.imageReader?.surface }
+                    }
+                }
+            }
 
         private val latestFrameTimestampMs = AtomicLong(0L)
 
-        fun getLatestFrame(): Bitmap? {
-            if (isPaused) return null
-            return instance?.latestFrame?.get()
-        }
-
+        /** Copy under the producer lock; a Bitmap must never escape while it can be recycled. */
+        fun copyLatestFrame(reuse: IntArray): CapturedPixels? = instance?.copyFrame(reuse)
         fun getLatestFrameTimestampMs(): Long = latestFrameTimestampMs.get()
     }
 
+    private val frameLock = Any()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val captureEpoch = AtomicLong(0L)
     private var mediaProjection: MediaProjection? = null
+    private var projectionCallback: MediaProjection.Callback? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
-    private val latestFrame = AtomicReference<Bitmap?>(null)
-    private var previousFrame: Bitmap? = null
+    private var latestFrame: Bitmap? = null
+    private var latestFrameSessionId = 0L
+    private var resumeAfterNanos = Long.MAX_VALUE
+
+    private fun frameAllowed(sessionId: Long): Boolean = !isPaused &&
+        ZephyrusNative.isSessionEligible(sessionId) &&
+        SentinelController.snapshot.value.foregroundPackage == SentinelController.CLASH_ROYALE_PACKAGE &&
+        !SentinelController.snapshot.value.practiceMode
+
+    private fun copyFrame(reuse: IntArray): CapturedPixels? = synchronized(frameLock) {
+        val frame = latestFrame ?: return@synchronized null
+        val sessionId = latestFrameSessionId
+        val timestamp = latestFrameTimestampMs.get()
+        val age = SystemClock.elapsedRealtime() - timestamp
+        if (!frameAllowed(sessionId) || age !in 0L..1200L) return@synchronized null
+        val pixels = if (reuse.size == frame.width * frame.height) reuse else IntArray(frame.width * frame.height)
+        frame.getPixels(pixels, 0, frame.width, 0, 0, frame.width, frame.height)
+        CapturedPixels(pixels, frame.width, frame.height, timestamp, sessionId)
+    }
 
     private var screenWidth = 0
     private var screenHeight = 0
@@ -81,100 +119,126 @@ class ScreenCaptureService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         createNotificationChannel()
-        startForeground(NOTIFICATION_ID, buildNotification())
-
-        val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, 0) ?: 0
-        val data: Intent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            intent?.getParcelableExtra(EXTRA_DATA, Intent::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            intent?.getParcelableExtra(EXTRA_DATA)
-        }
-
-        if (data == null) {
-            Log.e(TAG, "ScreenCapture: no MediaProjection consent data")
-            stopSelf()
-            return START_NOT_STICKY
-        }
-
-        val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        mediaProjection = projectionManager.getMediaProjection(resultCode, data)
-
-        if (mediaProjection == null) {
-            Log.e(TAG, "ScreenCapture: MediaProjection is null")
-            stopSelf()
-            return START_NOT_STICKY
-        }
-
-        mediaProjection?.registerCallback(object : MediaProjection.Callback() {
-            override fun onStop() {
-                Log.i(TAG, "MediaProjection stopped by system")
-                clearFrames()
-                mediaProjection = null
-                SentinelController.refreshPermissions(applicationContext)
-                stopSelf()
+        try {
+            startForeground(NOTIFICATION_ID, buildNotification())
+            // One projection and virtual display per fresh consent token. Repeated service starts
+            // must never reuse an already-consumed token or leave an older projection running.
+            if (mediaProjection != null) return START_NOT_STICKY
+            val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, 0) ?: 0
+            val data: Intent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent?.getParcelableExtra(EXTRA_DATA, Intent::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent?.getParcelableExtra(EXTRA_DATA)
             }
-        }, Handler(Looper.getMainLooper()))
-
-        startCapture()
-        SentinelController.refreshPermissions(applicationContext)
+            if (resultCode != android.app.Activity.RESULT_OK || data == null) {
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            val projection = manager.getMediaProjection(resultCode, data) ?: error("Projection unavailable")
+            mediaProjection = projection
+            val callback = object : MediaProjection.Callback() {
+                override fun onStop() {
+                    if (mediaProjection !== projection) return
+                    releaseProjection(stopProjection = false)
+                    SentinelController.refreshPermissions(applicationContext)
+                    stopSelf()
+                }
+            }
+            projectionCallback = callback
+            projection.registerCallback(callback, mainHandler)
+            startCapture(projection)
+            SentinelController.refreshPermissions(applicationContext)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Screen capture requires fresh system consent: ${e.javaClass.simpleName}")
+            releaseProjection(stopProjection = true)
+            SentinelController.refreshPermissions(applicationContext)
+            stopSelf()
+        }
         return START_NOT_STICKY
     }
 
     fun clearFrames() {
-        previousFrame?.recycle()
-        previousFrame = null
-        latestFrame.getAndSet(null)?.recycle()
-        latestFrameTimestampMs.set(0L)
+        captureEpoch.incrementAndGet()
+        synchronized(frameLock) {
+            latestFrame?.recycle()
+            latestFrame = null
+            latestFrameSessionId = 0L
+            latestFrameTimestampMs.set(0L)
+        }
     }
 
-    private fun startCapture() {
-        imageReader = ImageReader.newInstance(
-            screenWidth, screenHeight,
-            PixelFormat.RGBA_8888, 2
-        )
+    private fun discardQueuedImages() {
+        runCatching { imageReader?.acquireLatestImage()?.close() }
+    }
 
-        imageReader?.setOnImageAvailableListener({ reader ->
-            val image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
+    private fun releaseProjection(stopProjection: Boolean) {
+        isPaused = true
+        clearFrames()
+        val projection = mediaProjection
+        mediaProjection = null
+        projectionCallback?.let { callback -> runCatching { projection?.unregisterCallback(callback) } }
+        projectionCallback = null
+        virtualDisplay?.release()
+        virtualDisplay = null
+        imageReader?.setOnImageAvailableListener(null, null)
+        imageReader?.close()
+        imageReader = null
+        if (stopProjection) runCatching { projection?.stop() }
+    }
+
+    private fun startCapture(projection: MediaProjection) {
+        val reader = ImageReader.newInstance(screenWidth, screenHeight, PixelFormat.RGBA_8888, 2)
+        imageReader = reader
+        reader.setOnImageAvailableListener({ source ->
+            if (source !== imageReader) return@setOnImageAvailableListener
+            val image = runCatching { source.acquireLatestImage() }.getOrNull()
+                ?: return@setOnImageAvailableListener
+            var bitmap: Bitmap? = null
             try {
-                if (isPaused) {
+                val sessionId = ZephyrusNative.currentSessionId()
+                val epoch = captureEpoch.get()
+                if (!frameAllowed(sessionId)) return@setOnImageAvailableListener
+                val nowNanos = System.nanoTime()
+                // Buffer provenance comes from the source image, not the callback delivery time.
+                // Discard images rendered before resume and delayed/future source buffers.
+                val sourceNanos = image.timestamp
+                val ageNanos = nowNanos - sourceNanos
+                if (sourceNanos < resumeAfterNanos || ageNanos !in 0L..1_200_000_000L) {
                     return@setOnImageAvailableListener
                 }
+                val capturedAtMs = SystemClock.elapsedRealtime() - ageNanos / 1_000_000L
                 val plane = image.planes[0]
-                val buffer = plane.buffer
-                val rowStride = plane.rowStride
                 val pixelStride = plane.pixelStride
-                val rowPadding = rowStride - pixelStride * screenWidth
-
-                val bitmapWidth = screenWidth + rowPadding / pixelStride
-                val bitmap = Bitmap.createBitmap(bitmapWidth, screenHeight, Bitmap.Config.ARGB_8888)
-                bitmap.copyPixelsFromBuffer(buffer)
-
-                val cropped = if (bitmapWidth != screenWidth) {
-                    Bitmap.createBitmap(bitmap, 0, 0, screenWidth, screenHeight).also {
-                        bitmap.recycle()
-                    }
-                } else {
-                    bitmap
+                val bitmapWidth = plane.rowStride / pixelStride
+                var allocated = Bitmap.createBitmap(bitmapWidth, screenHeight, Bitmap.Config.ARGB_8888)
+                bitmap = allocated
+                allocated.copyPixelsFromBuffer(plane.buffer)
+                if (bitmapWidth != screenWidth) {
+                    val padded = allocated
+                    allocated = Bitmap.createBitmap(padded, 0, 0, screenWidth, screenHeight)
+                    bitmap = allocated
+                    padded.recycle()
                 }
-
-                val oldPrevious = previousFrame
-                previousFrame = latestFrame.getAndSet(cropped)
-                latestFrameTimestampMs.set(android.os.SystemClock.elapsedRealtime())
-                oldPrevious?.recycle()
-            } catch (e: Exception) {
-                Log.e(TAG, "ScreenCapture frame error: ${e.message}")
+                synchronized(frameLock) {
+                    if (epoch != captureEpoch.get() || !frameAllowed(sessionId)) return@synchronized
+                    latestFrame?.recycle()
+                    latestFrame = bitmap
+                    bitmap = null
+                    latestFrameSessionId = sessionId
+                    latestFrameTimestampMs.set(capturedAtMs)
+                }
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "Screen frame discarded: ${e.javaClass.simpleName}")
             } finally {
+                bitmap?.recycle()
                 image.close()
             }
-        }, null)
-
-        virtualDisplay = mediaProjection?.createVirtualDisplay(
-            "ZephyrusCapture",
-            screenWidth, screenHeight, screenDensity,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-            imageReader?.surface, null, null
-        )
+        }, mainHandler)
+        virtualDisplay = projection.createVirtualDisplay("ZephyrusCapture",
+            screenWidth, screenHeight, screenDensity, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+            if (isPaused) null else reader.surface, null, mainHandler)
     }
 
     private fun createNotificationChannel() {
@@ -213,16 +277,10 @@ class ScreenCaptureService : Service() {
     }
 
     override fun onDestroy() {
-        super.onDestroy()
-        virtualDisplay?.release()
-        virtualDisplay = null
-        imageReader?.close()
-        imageReader = null
-        mediaProjection?.stop()
-        mediaProjection = null
-        clearFrames()
-        instance = null
+        releaseProjection(stopProjection = true)
+        if (instance === this) instance = null
         SentinelController.refreshPermissions(applicationContext)
+        super.onDestroy()
         Log.i(TAG, "ScreenCaptureService destroyed")
     }
 }

@@ -28,6 +28,8 @@ pub struct CommandRecord {
     pub speech_endpoint_ms: u64,
     pub recognition_ms: u64,
     pub intent_ms: u64,
+    #[serde(default)]
+    pub validation_ms: u64,
     pub raw_transcript: String,
     pub card: String,
     pub zone: String,

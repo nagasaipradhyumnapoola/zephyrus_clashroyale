@@ -64,7 +64,7 @@ pub fn validate_play_step(
         }
     };
 
-    if !state.is_fresh(now_ms, MAX_OBSERVATION_AGE_MS) {
+    if state.session_id != cmd_session_id || !state.is_fresh(now_ms, MAX_OBSERVATION_AGE_MS) {
         return ValidationOutcome::Rejected {
             reason: "Game observation unavailable or stale".to_string(),
             spoken_prompt: "I cannot verify your current hand and elixir yet.".to_string(),

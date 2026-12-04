@@ -17,6 +17,8 @@ val keystoreProps = Properties().apply {
 android {
     namespace = "com.zephyrus.controller"
     compileSdk = 36
+    ndkVersion = "27.1.12297006"
+    testBuildType = providers.gradleProperty("qaBuildType").getOrElse("debug")
 
     defaultConfig {
         applicationId = "com.zephyrus.controller"
@@ -61,11 +63,8 @@ android {
                 debugSymbolLevel = "NONE"
             }
             val relSigning = signingConfigs.findByName("release")
-            signingConfig = if (relSigning?.storeFile != null) {
-                relSigning
-            } else {
-                signingConfigs.getByName("debug")
-            }
+            // Never silently label a debug-signed artifact as a release.
+            signingConfig = relSigning?.takeIf { it.storeFile != null }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -97,6 +96,12 @@ android {
     }
 
     packaging {
+        jniLibs {
+            // sherpa JNI depends directly on ORT, not the separate C/C++ API wrappers.
+            excludes += setOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")
+            // Cargo's release profile already strips this library; avoid a second strip pass.
+            keepDebugSymbols += "**/libzephyrus_core.so"
+        }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
@@ -140,6 +145,10 @@ val buildRustCore by tasks.registering(Exec::class) {
     description = "Compile zephyrus-core native libraries via Android NDK"
     workingDir = rootProject.projectDir
     inputs.dir(rootProject.file("rust/zephyrus-core/src"))
+    inputs.dir(rootProject.file("rust/zephyrus-core/c_shim"))
+    inputs.file(rootProject.file("rust/zephyrus-core/build.rs"))
+    inputs.file(rootProject.file("rust/Cargo.toml"))
+    inputs.file(rootProject.file("rust/Cargo.lock"))
     inputs.file(rootProject.file("rust/zephyrus-core/Cargo.toml"))
     inputs.file(rootProject.file("scripts/build_rust.ps1"))
     outputs.dir(layout.buildDirectory.dir("generated/rustJniLibs"))

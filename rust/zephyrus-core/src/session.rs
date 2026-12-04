@@ -138,7 +138,7 @@ impl SessionManager {
             return false;
         }
         if self.practice_mode && self.foreground_package == ZEPHYRUS_PACKAGE {
-            return self.permissions.microphone;
+            return self.permissions.microphone && self.is_session_eligible(self.session_id);
         }
         self.foreground_package == CLASH_ROYALE_PACKAGE
             && self.permissions.core_ready()
@@ -162,17 +162,30 @@ impl SessionManager {
     }
 
     pub fn set_permissions(&mut self, permissions: PermissionSnapshot, now_ms: u64) -> SessionSnapshot {
+        let microphone_changed = self.permissions.microphone != permissions.microphone;
+        let previous_session_id = self.session_id;
         self.permissions = permissions;
         self.evaluate(now_ms, "Permissions updated");
+        // Practice remains available to typed input, but old audio work is revoked.
+        if microphone_changed && previous_session_id == self.session_id
+            && self.is_session_eligible(self.session_id) {
+            self.session_id = self.session_id.saturating_add(1).max(1);
+        }
         self.snapshot()
     }
 
     pub fn on_foreground_package(&mut self, package_name: &str, now_ms: u64) -> SessionSnapshot {
+        let old_package = self.foreground_package.clone();
+        let old_session_id = self.session_id;
         self.foreground_package = package_name.trim().to_string();
         if self.foreground_package != ZEPHYRUS_PACKAGE && self.practice_mode {
             self.practice_mode = false;
         }
         self.evaluate(now_ms, "Foreground package changed");
+        if old_package != self.foreground_package && old_session_id == self.session_id
+            && self.is_session_eligible(self.session_id) {
+            self.session_id = self.session_id.saturating_add(1).max(1);
+        }
         self.snapshot()
     }
 
@@ -189,11 +202,16 @@ impl SessionManager {
     }
 
     pub fn set_practice_mode(&mut self, enabled: bool, now_ms: u64) -> SessionSnapshot {
+        let changed_adapter = self.practice_mode != enabled;
+        let old_session_id = self.session_id;
         self.practice_mode = enabled;
         self.evaluate(
             now_ms,
             if enabled { "Practice simulator enabled" } else { "Practice simulator closed" },
         );
+        if changed_adapter && old_session_id == self.session_id && self.is_session_eligible(self.session_id) {
+            self.session_id = self.session_id.saturating_add(1).max(1);
+        }
         self.snapshot()
     }
 
@@ -241,15 +259,8 @@ impl SessionManager {
         }
 
         if self.practice_mode && self.foreground_package == ZEPHYRUS_PACKAGE && !self.screen_locked {
-            if !self.permissions.microphone {
-                self.transition_to(
-                    LifecycleState::NeedsPermission,
-                    now_ms,
-                    "Practice mode needs microphone permission",
-                    true,
-                );
-                return;
-            }
+            // Typed practice is independent of microphone/overlay/accessibility.
+            // is_audio_capture_allowed separately requires microphone permission.
             if self.manually_paused {
                 self.transition_to(LifecycleState::Paused, now_ms, trigger, false);
                 return;
@@ -315,19 +326,12 @@ impl SessionManager {
     }
 
     fn transition_to(&mut self, next: LifecycleState, now_ms: u64, reason: &str, rotate_session: bool) {
-        if rotate_session {
-            if matches!(
-                next,
-                LifecycleState::Activating | LifecycleState::GameLobby | LifecycleState::BattleActive
-            ) {
-                self.session_id = self.session_id.saturating_add(1).max(1);
-            } else if matches!(
-                next,
-                LifecycleState::Disabled | LifecycleState::Standby | LifecycleState::NeedsPermission | LifecycleState::Error
-            ) {
-                // Invalidate previous session tokens when deactivated/suspended
-                self.session_id = self.session_id.saturating_add(1);
-            }
+        let was_eligible = self.is_session_eligible(self.session_id);
+        let next_eligible = matches!(next,
+            LifecycleState::Activating | LifecycleState::GameLobby | LifecycleState::BattleActive);
+        // Every exit, including pause/lock/battle end, revokes delayed callbacks.
+        if rotate_session || (was_eligible && !next_eligible) {
+            self.session_id = self.session_id.saturating_add(1).max(1);
         }
         self.state = next;
         self.last_transition_ms = now_ms;
@@ -347,6 +351,60 @@ mod tests {
             projection_consent: true,
             notifications: true,
         }
+    }
+
+    #[test]
+    fn pause_lock_and_battle_end_rotate_active_tokens() {
+        for transition in ["pause", "lock", "battle_end"] {
+            let mut mgr = SessionManager::new(100);
+            mgr.set_permissions(full_perms(), 110);
+            mgr.set_master_toggle(true, 120);
+            mgr.on_foreground_package(CLASH_ROYALE_PACKAGE, 200);
+            mgr.set_battle_active(true, 210);
+            let old = mgr.current_session_id();
+            match transition {
+                "pause" => { mgr.set_manual_pause(true, 220); }
+                "lock" => { mgr.on_screen_lock(true, 220); }
+                _ => { mgr.set_battle_active(false, 220); }
+            }
+            assert_ne!(mgr.current_session_id(), old, "{transition} must invalidate callbacks immediately");
+            assert!(!mgr.is_session_eligible(old));
+        }
+    }
+
+    #[test]
+    fn subsystem_error_blocks_practice_audio() {
+        let mut mgr = SessionManager::new(100);
+        mgr.set_permissions(full_perms(), 110);
+        mgr.on_foreground_package(ZEPHYRUS_PACKAGE, 120);
+        mgr.set_practice_mode(true, 130);
+        mgr.report_subsystem_error("capture stopped", 140);
+        assert!(!mgr.is_audio_capture_allowed());
+    }
+
+    #[test]
+    fn typed_practice_is_eligible_without_android_permissions_but_audio_is_blocked() {
+        let mut mgr = SessionManager::new(100);
+        mgr.on_foreground_package(ZEPHYRUS_PACKAGE, 110);
+        let practice = mgr.set_practice_mode(true, 120);
+        assert_eq!(practice.state, LifecycleState::BattleActive);
+        assert!(mgr.is_session_eligible(practice.session_id));
+        assert!(!mgr.is_audio_capture_allowed());
+        mgr.set_permissions(PermissionSnapshot { microphone: true, ..Default::default() }, 130);
+        assert!(mgr.is_audio_capture_allowed());
+    }
+
+    #[test]
+    fn microphone_revocation_rotates_practice_token_even_when_typed_mode_stays_eligible() {
+        let mut mgr = SessionManager::new(100);
+        mgr.set_permissions(full_perms(), 110);
+        mgr.on_foreground_package(ZEPHYRUS_PACKAGE, 120);
+        mgr.set_practice_mode(true, 130);
+        let audio_session = mgr.current_session_id();
+        mgr.set_permissions(PermissionSnapshot::default(), 140);
+        assert!(!mgr.is_audio_capture_allowed());
+        assert!(mgr.is_session_eligible(mgr.current_session_id()));
+        assert!(!mgr.is_session_eligible(audio_session), "A delayed transcript must not survive permission revocation");
     }
 
     #[test]

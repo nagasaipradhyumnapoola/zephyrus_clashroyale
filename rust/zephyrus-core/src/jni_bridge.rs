@@ -35,6 +35,17 @@ fn read_jstring(env: &mut JNIEnv, input: JString) -> String {
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_nativeSetFeedbackMode(
+    mut env: JNIEnv,
+    _class: JClass,
+    mode: JString,
+) -> jboolean {
+    let mode = read_jstring(&mut env, mode);
+    if env.exception_check().unwrap_or(true) { return JNI_FALSE; }
+    if with_engine(0, |engine| engine.set_feedback_mode(&mode)) { JNI_TRUE } else { JNI_FALSE }
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_nativeInit(
     mut env: JNIEnv,
     _class: JClass,
@@ -130,7 +141,7 @@ pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_na
     now_ms: jlong,
 ) -> jstring {
     let json = with_engine(now_ms.max(0) as u64, |engine| {
-        let snap = engine.session.on_screen_lock(locked == JNI_TRUE, now_ms.max(0) as u64);
+        let snap = engine.on_screen_lock(locked == JNI_TRUE, now_ms.max(0) as u64);
         serde_json::to_string(&snap).unwrap_or_else(|_| "{}".to_string())
     });
     to_jstring(&mut env, &json)
@@ -144,7 +155,7 @@ pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_na
     now_ms: jlong,
 ) -> jstring {
     let json = with_engine(now_ms.max(0) as u64, |engine| {
-        let snap = engine.session.set_manual_pause(paused == JNI_TRUE, now_ms.max(0) as u64);
+        let snap = engine.set_manual_pause(paused == JNI_TRUE, now_ms.max(0) as u64);
         serde_json::to_string(&snap).unwrap_or_else(|_| "{}".to_string())
     });
     to_jstring(&mut env, &json)
@@ -158,7 +169,7 @@ pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_na
     now_ms: jlong,
 ) -> jstring {
     let json = with_engine(now_ms.max(0) as u64, |engine| {
-        let snap = engine.session.set_practice_mode(enabled == JNI_TRUE, now_ms.max(0) as u64);
+        let snap = engine.set_practice_mode(enabled == JNI_TRUE, now_ms.max(0) as u64);
         serde_json::to_string(&snap).unwrap_or_else(|_| "{}".to_string())
     });
     to_jstring(&mut env, &json)
@@ -172,7 +183,7 @@ pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_na
     now_ms: jlong,
 ) -> jstring {
     let json = with_engine(now_ms.max(0) as u64, |engine| {
-        let snap = engine.session.set_battle_active(active == JNI_TRUE, now_ms.max(0) as u64);
+        let snap = engine.set_battle_active(active == JNI_TRUE, now_ms.max(0) as u64);
         serde_json::to_string(&snap).unwrap_or_else(|_| "{}".to_string())
     });
     to_jstring(&mut env, &json)
@@ -187,7 +198,7 @@ pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_na
 ) -> jstring {
     let msg = read_jstring(&mut env, detail);
     let json = with_engine(now_ms.max(0) as u64, |engine| {
-        let snap = engine.session.report_subsystem_error(&msg, now_ms.max(0) as u64);
+        let snap = engine.report_subsystem_error(&msg, now_ms.max(0) as u64);
         serde_json::to_string(&snap).unwrap_or_else(|_| "{}".to_string())
     });
     to_jstring(&mut env, &json)
@@ -200,7 +211,7 @@ pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_na
     now_ms: jlong,
 ) -> jstring {
     let json = with_engine(now_ms.max(0) as u64, |engine| {
-        let snap = engine.session.clear_error(now_ms.max(0) as u64);
+        let snap = engine.clear_error(now_ms.max(0) as u64);
         serde_json::to_string(&snap).unwrap_or_else(|_| "{}".to_string())
     });
     to_jstring(&mut env, &json)
@@ -361,9 +372,24 @@ pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_na
     deck_json: JString,
     phase_str: JString,
     now_ms: jlong,
+    source_session_id: jlong,
+    received_at_ms: jlong,
 ) -> jstring {
+    if width <= 0 || height <= 0 || width > 8192 || height > 8192
+        || inset_top < 0 || inset_bottom < 0
+        || i64::from(inset_top) + i64::from(inset_bottom) >= i64::from(height)
+        || i64::from(width) * i64::from(height) > 16_777_216 {
+        return to_jstring(&mut env, r#"{"error":"Invalid frame dimensions"}"#);
+    }
+    let len = match env.get_array_length(&argb_pixels) {
+        Ok(len) if i64::from(len) == i64::from(width) * i64::from(height) => len as usize,
+        Ok(_) => return to_jstring(&mut env, r#"{"error":"Frame pixel count does not match dimensions"}"#),
+        Err(_) => return std::ptr::null_mut(),
+    };
     let deck_raw = read_jstring(&mut env, deck_json);
+    if env.exception_check().unwrap_or(true) { return std::ptr::null_mut(); }
     let phase_raw = read_jstring(&mut env, phase_str);
+    if env.exception_check().unwrap_or(true) { return std::ptr::null_mut(); }
     let deck_cards: Vec<String> = serde_json::from_str(&deck_raw).unwrap_or_default();
     let phase = match phase_raw.as_str() {
         "DOUBLE" | "DOUBLE_2X" => BattlePhase::Double2x,
@@ -372,10 +398,9 @@ pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_na
         _ => BattlePhase::Unknown,
     };
 
-    let len = env.get_array_length(&argb_pixels).unwrap_or(0).max(0) as usize;
     let mut buf = vec![0i32; len];
-    if len > 0 {
-        let _ = env.get_int_array_region(&argb_pixels, 0, &mut buf);
+    if env.get_int_array_region(&argb_pixels, 0, &mut buf).is_err() {
+        return std::ptr::null_mut();
     }
     let u32_slice: &[u32] = bytemuck_cast_i32_to_u32(&buf);
     let geom = ScreenGeometry {
@@ -386,10 +411,15 @@ pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_na
     };
 
     let json = with_engine(now_ms.max(0) as u64, |engine| {
+        if source_session_id <= 0 || now_ms < 0 || received_at_ms < 0 {
+            return serde_json::json!({"error": "Invalid frame session or timestamp"}).to_string();
+        }
+        if let Err(error) = engine.validate_screen_frame(source_session_id as u64, now_ms as u64, received_at_ms as u64) {
+            return serde_json::json!({"error": error}).to_string();
+        }
         engine.geometry = geom;
-        let sid = engine.session.current_session_id();
         let out = engine.vision.process_frame(
-            sid,
+            source_session_id as u64,
             u32_slice,
             geom,
             &deck_cards,
@@ -451,12 +481,18 @@ pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_na
     speech_endpoint_ms: jlong,
     recognition_ms: jlong,
     now_ms: jlong,
+    source_session_id: jlong,
+    require_audio: jboolean,
 ) -> jstring {
     let raw = read_jstring(&mut env, transcript);
+    if env.exception_check().unwrap_or(true) { return std::ptr::null_mut(); }
     let deck_raw = read_jstring(&mut env, deck_json);
+    if env.exception_check().unwrap_or(true) { return std::ptr::null_mut(); }
     let deck_cards: Vec<String> = serde_json::from_str(&deck_raw).unwrap_or_default();
     let json = with_engine(now_ms.max(0) as u64, |engine| {
-        let out = engine.handle_spoken_transcript(
+        let out = engine.handle_transcript_for_session(
+            source_session_id.max(0) as u64,
+            require_audio != JNI_FALSE,
             &raw,
             &deck_cards,
             speech_onset_ms.max(0) as u64,
@@ -464,7 +500,10 @@ pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_na
             recognition_ms.max(0) as u64,
             now_ms.max(0) as u64,
         );
-        serde_json::to_string(&out).unwrap_or_else(|_| "{}".to_string())
+        match out {
+            Ok(result) => serde_json::to_string(&result).unwrap_or_else(|_| "{}".to_string()),
+            Err(reason) => serde_json::json!({"error": reason, "ui_status": reason}).to_string(),
+        }
     });
     to_jstring(&mut env, &json)
 }

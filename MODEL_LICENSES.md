@@ -1,20 +1,16 @@
-# Model Licenses & Distribution Obligations
+# Model licenses and provenance
 
-This document tracks all machine-learning model assets bundled or evaluated for ZEPHYRUS, their upstream provenance, and redistribution obligations.
+Checked 2026-12-04. Repository/runtime licensing does not by itself establish the license of every bundled trained weight or training dataset.
 
-## Active / Candidate Speech & VAD Models
+| Asset | Provenance | Status |
+|---|---|---|
+| Streaming Zipformer English 20M mobile int8 | k2-fsa/sherpa-onnx asr-models release, 2023-02-17-mobile variant | Runtime repository is Apache-2.0. Model-specific weight/training-data terms need final distribution review; no blanket approval is claimed. |
+| Silero VAD int8 | snakers4/silero-vad via sherpa-onnx model release | Upstream repository MIT verified through GitHub license API; retain notice and verify specific derivative provenance. |
+| card_classifier.onnx, 103 classes | Local INT8 derivative of inherited YOLOv8n-cls card_classifier.ptl | Specific model license unresolved. Upstream foundation MIT does not establish separate weight licensing. Ultralytics repository license API returns AGPL-3.0. Confirm compliance for the actual trained model, obtain an appropriate license or retrain on a permissively licensed backbone with suitable data. |
+| Android TTS | Installed system offline English voice | No neural TTS weights redistributed by ZEPHYRUS; system/voice provider terms apply. |
 
-| Asset | Source | License | Obligations |
-|---|---|---|---|
-| **sherpa-onnx Zipformer English models** (`sherpa-onnx-zipformer-en-2023-04-01`, `sherpa-onnx-streaming-zipformer-en-20M-2023-02-17`, `sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06`) | `k2-fsa/sherpa-onnx` (`asr-models`) | Apache-2.0 | Retain Apache-2.0 license notice and attribution in distribution documentation and in-app license viewer. Verify any model-specific model-card terms (e.g., Kroko/LibriSpeech/GigaSpeech training corpus notes) before selecting the final bundled model. |
-| **Silero VAD** (`silero_vad.onnx` / `silero_vad.int8.onnx`) | `snakers4/silero-vad` via `k2-fsa/sherpa-onnx` | MIT | Retain MIT copyright and permission notice. |
+Primary sources: [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), [Silero](https://github.com/snakers4/silero-vad), [Ultralytics licensing](https://www.ultralytics.com/license). The Ultralytics page describes AGPL/Enterprise alternatives; this document does not claim the inherited asset is automatically cleared under either.
 
-## Card Vision Classifier
+Card art and Supercell game content have separate provenance from the ML runtime. Model/classifier licensing and publisher authorization remain unresolved production-distribution gates. The user requested an experimental APK prerelease before remaining tests; this is not a licensing-clearance claim.
 
-| Asset | Source | License | Obligations & Notes |
-|---|---|---|---|
-| **Baseline `card_classifier.ptl`** | Inherited repository (`103` card classes, `YOLOv8n-cls` weights exported to TorchScript Lite) | **Inherited MIT repository asset; Ultralytics YOLOv8 architecture note** | The upstream repository distributes `card_classifier.ptl` under its MIT-licensed repo. Because Ultralytics YOLOv8 training code is AGPL-3.0 (unless covered by an Ultralytics Enterprise license), **verify licensing compliance before commercial redistribution** or retrain using an Apache-2.0/MIT backbone (e.g., MobileNetV3 / ConvNeXt-Tiny / timm). Any ONNX/INT8 derivative produced locally from `card_classifier.ptl` inherits the same upstream provenance disclosure. |
-
-## Built-In Offline Text-to-Speech
-
-- ZEPHYRUS does **not** bundle any neural TTS weights (`0 B` model footprint). It uses Android's platform `android.speech.tts.TextToSpeech` with user-installed offline system voices.
+APK audit JSON records actual bundled model bytes and SHA256, which establish artifact identity, not legal clearance.

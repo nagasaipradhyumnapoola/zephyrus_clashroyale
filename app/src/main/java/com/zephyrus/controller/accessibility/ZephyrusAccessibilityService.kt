@@ -8,12 +8,17 @@ import android.os.Looper
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import com.zephyrus.controller.data.GestureMode
+import com.zephyrus.controller.command.CommandRouter
 import com.zephyrus.controller.lifecycle.SentinelController
+import com.zephyrus.controller.nativecore.ZephyrusNative
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 class ZephyrusAccessibilityService : AccessibilityService() {
 
     companion object {
         private const val TAG = "Zephyrus"
+        @Volatile
         var instance: ZephyrusAccessibilityService? = null
             private set
 
@@ -29,10 +34,15 @@ class ZephyrusAccessibilityService : AccessibilityService() {
     @Volatile
     private var isTouchActive = false
 
+    private val pendingActions = ConcurrentHashMap.newKeySet<(Boolean) -> Unit>()
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        // A new connection must establish foreground ownership again.
+        currentForegroundPackage = null
         SentinelController.init(applicationContext)
+        SentinelController.onForegroundPackageChanged("")
         SentinelController.refreshPermissions(applicationContext)
         Log.i(TAG, "ZephyrusAccessibilityService connected")
     }
@@ -46,45 +56,69 @@ class ZephyrusAccessibilityService : AccessibilityService() {
                 handler.postDelayed({ isTouchActive = false }, 100)
             }
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
-                val pkg = event.packageName?.toString()
-                if (!pkg.isNullOrBlank() && pkg != currentForegroundPackage) {
-                    // Ignore transient system/IME overlays when determining app ownership
-                    if (!isTransientSystemPackage(pkg)) {
-                        currentForegroundPackage = pkg
-                        onForegroundPackageChanged?.invoke(pkg)
-                    }
+                val pkg = event.packageName?.toString().orEmpty()
+                if (pkg != currentForegroundPackage) {
+                    // Unknown, system, IME, and our own windows all end game ownership.
+                    currentForegroundPackage = pkg
+                    cancelPendingGestures()
+                    onForegroundPackageChanged?.invoke(pkg)
                 }
             }
         }
     }
 
-    private fun isTransientSystemPackage(pkg: String): Boolean {
-        return pkg == "com.android.systemui" ||
-            pkg.contains("inputmethod") ||
-            pkg == "com.zephyrus.controller"
-    }
-
     override fun onInterrupt() {
+        disconnectAndSuspend()
         Log.w(TAG, "ZephyrusAccessibilityService interrupted")
     }
 
+    override fun onUnbind(intent: android.content.Intent?): Boolean {
+        disconnectAndSuspend()
+        return super.onUnbind(intent)
+    }
+
     override fun onDestroy() {
+        disconnectAndSuspend()
         super.onDestroy()
-        instance = null
-        currentForegroundPackage = null
         Log.i(TAG, "ZephyrusAccessibilityService destroyed")
     }
 
-    fun safeTap(x: Float, y: Float, callback: GestureResultCallback? = null): Boolean {
-        if (isTouchActive) {
-            Log.w(TAG, "Touch active — skipping gesture")
-            return false
-        }
+    private fun disconnectAndSuspend() {
+        cancelPendingGestures()
+        if (instance === this) instance = null
+        currentForegroundPackage = null
+        SentinelController.onAccessibilityUnavailable()
+    }
+
+    fun cancelPendingGestures() {
+        handler.removeCallbacksAndMessages(null)
+        isTouchActive = false
+        pendingActions.toList().forEach { it(false) }
+    }
+
+    private fun canDispatch(sessionId: Long): Boolean =
+        CommandRouter.hasVerifiedPublisherAuthorization &&
+            instance === this && !isTouchActive &&
+            currentForegroundPackage == SentinelController.CLASH_ROYALE_PACKAGE &&
+            SentinelController.isSessionCurrent(sessionId)
+
+    fun safeTap(
+        x: Float,
+        y: Float,
+        callback: GestureResultCallback? = null,
+        sessionId: Long = ZephyrusNative.currentSessionId()
+    ): Boolean {
+        if (!canDispatch(sessionId) || !x.isFinite() || !y.isFinite()) return false
         val path = Path().apply { moveTo(x, y) }
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, 50))
             .build()
-        return dispatchGesture(gesture, callback, null)
+        return try {
+            dispatchGesture(gesture, callback, null)
+        } catch (_: SecurityException) {
+            disconnectAndSuspend()
+            false
+        }
     }
 
     fun safeDrag(
@@ -93,12 +127,11 @@ class ZephyrusAccessibilityService : AccessibilityService() {
         toX: Float,
         toY: Float,
         durationMs: Long = 180L,
-        callback: GestureResultCallback? = null
+        callback: GestureResultCallback? = null,
+        sessionId: Long = ZephyrusNative.currentSessionId()
     ): Boolean {
-        if (isTouchActive) {
-            Log.w(TAG, "Touch active — skipping drag")
-            return false
-        }
+        if (!canDispatch(sessionId) || durationMs <= 0 ||
+            !listOf(fromX, fromY, toX, toY).all { it.isFinite() }) return false
         val path = Path().apply {
             moveTo(fromX, fromY)
             lineTo(toX, toY)
@@ -106,7 +139,12 @@ class ZephyrusAccessibilityService : AccessibilityService() {
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, durationMs))
             .build()
-        return dispatchGesture(gesture, callback, null)
+        return try {
+            dispatchGesture(gesture, callback, null)
+        } catch (_: SecurityException) {
+            disconnectAndSuspend()
+            false
+        }
     }
 
     fun playCard(
@@ -117,42 +155,64 @@ class ZephyrusAccessibilityService : AccessibilityService() {
         gestureMode: GestureMode = GestureMode.TAP_TAP,
         onFinished: ((Boolean) -> Unit)? = null
     ) {
+        val sessionId = ZephyrusNative.currentSessionId()
+        if (!canDispatch(sessionId)) {
+            onFinished?.invoke(false)
+            return
+        }
+        val finished = AtomicBoolean(false)
+        lateinit var finish: (Boolean) -> Unit
+        finish = { ok ->
+            if (finished.compareAndSet(false, true)) {
+                pendingActions.remove(finish)
+                onFinished?.invoke(ok && canDispatch(sessionId))
+            }
+        }
+        pendingActions.add(finish)
         if (gestureMode == GestureMode.DRAG_DROP) {
             val ok = safeDrag(slotX, slotY, zoneX, zoneY, 180L, object : GestureResultCallback() {
                 override fun onCompleted(gestureDescription: GestureDescription?) {
-                    onFinished?.invoke(true)
+                    finish(true)
                 }
 
                 override fun onCancelled(gestureDescription: GestureDescription?) {
-                    onFinished?.invoke(false)
+                    finish(false)
                 }
-            })
-            if (!ok) onFinished?.invoke(false)
+            }, sessionId)
+            if (!ok) finish(false)
             return
         }
 
         val tapOk = safeTap(slotX, slotY, object : GestureResultCallback() {
             override fun onCompleted(gestureDescription: GestureDescription?) {
+                if (finished.get() || !canDispatch(sessionId)) {
+                    finish(false)
+                    return
+                }
                 handler.postDelayed({
+                    if (finished.get() || !canDispatch(sessionId)) {
+                        finish(false)
+                        return@postDelayed
+                    }
                     val ok2 = safeTap(zoneX, zoneY, object : GestureResultCallback() {
                         override fun onCompleted(gestureDescription: GestureDescription?) {
-                            onFinished?.invoke(true)
+                            finish(true)
                         }
 
                         override fun onCancelled(gestureDescription: GestureDescription?) {
-                            onFinished?.invoke(false)
+                            finish(false)
                         }
-                    })
-                    if (!ok2) onFinished?.invoke(false)
+                    }, sessionId)
+                    if (!ok2) finish(false)
                 }, 70)
             }
 
             override fun onCancelled(gestureDescription: GestureDescription?) {
-                onFinished?.invoke(false)
+                finish(false)
             }
-        })
+        }, sessionId)
         if (!tapOk) {
-            onFinished?.invoke(false)
+            finish(false)
         }
     }
 }

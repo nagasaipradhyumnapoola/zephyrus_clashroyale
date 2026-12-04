@@ -24,6 +24,15 @@ object CardClassifier {
     var isReady: Boolean = false
         private set
 
+    /** Metadata is safe to load on setup; defer native inference to eligible scanning. */
+    fun loadMetadata(context: Context) {
+        if (idx2key.isNotEmpty()) return
+        val json = context.assets.open(CLASSES_ASSET).bufferedReader().use { it.readText() }
+        val type = object : TypeToken<Map<String, String>>() {}.type
+        val raw: Map<String, String> = Gson().fromJson(json, type)
+        idx2key = raw.mapKeys { it.key.toInt() }
+    }
+
     fun supportedKeys(): Set<String> = idx2key.values.toSet()
 
     fun unsupportedDeckCards(deck: List<DeckManager.CardInfo>): List<DeckManager.CardInfo> {
@@ -35,6 +44,7 @@ object CardClassifier {
     fun init(context: Context) {
         if (isReady) return
         try {
+            loadMetadata(context)
             runCatching { System.loadLibrary("onnxruntime") }
 
             val classesJson = context.assets.open(CLASSES_ASSET).bufferedReader().use { it.readText() }

@@ -11,6 +11,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.zephyrus.controller.command.CommandRouter
@@ -30,6 +31,8 @@ fun SettingsScreen(settingsRepo: SettingsRepository) {
     val settings by settingsRepo.settingsFlow.collectAsStateWithLifecycle(initialValue = ZephyrusSettings())
     val scope = rememberCoroutineScope()
     var showLicenses by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val notices = remember { context.assets.open("THIRD_PARTY_NOTICES.txt").bufferedReader().use { it.readText() } }
 
     Column(
         modifier = Modifier
@@ -103,7 +106,7 @@ fun SettingsScreen(settingsRepo: SettingsRepository) {
             MetricRow("Network Permission", "None (100% offline)")
             MetricRow("Cloud AI / Telemetry", "Zero external requests")
             MetricRow("Audio / Screen Storage", "In-memory only, never saved")
-            MetricRow("App Scope", "com.supercell.clashroyale only")
+            MetricRow("App Scope", "Clash Royale or explicit Practice")
         }
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ZephyrusSpacing.sm)) {
@@ -136,6 +139,8 @@ fun SettingsScreen(settingsRepo: SettingsRepository) {
             },
             title = { Text("Licenses & Attribution") },
             text = {
+                Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+                Text(notices, style = ZephyrusTypography.Body)
                 Text(
                     "ZEPHYRUS is built on an MIT-licensed open-source foundation (Copyright (c) 2026 Yoyo Studios).\n\n" +
                         "Third-party components:\n" +
@@ -147,6 +152,7 @@ fun SettingsScreen(settingsRepo: SettingsRepository) {
                         "· Rust std, jni, serde, serde_json (MIT / Apache-2.0)",
                     style = ZephyrusTypography.Body
                 )
+                }
             }
         )
     }

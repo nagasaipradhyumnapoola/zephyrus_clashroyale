@@ -16,6 +16,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.zephyrus.controller.MainActivity
+import com.zephyrus.controller.lifecycle.SentinelController
 import com.zephyrus.controller.R
 import com.zephyrus.controller.speech.EchoSpeechManager
 import com.zephyrus.controller.ui.components.MetricRow
@@ -80,15 +81,24 @@ fun HomeScreen(
             armed = snapshot.masterEnabled,
             state = snapshot.state,
             reason = if (snapshot.masterEnabled) {
-                "Waiting for Clash Royale foreground session. Zero recording outside game."
+                snapshot.reason
             } else {
                 "All audio, vision, and overlay subsystems are fully stopped."
             },
             onToggle = { activity.toggleMaster(it) }
         )
 
+        if (snapshot.manuallyPaused) {
+            OutlinedButton(
+                onClick = { SentinelController.setManualPause(false) },
+                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+            ) { Text("Resume companion") }
+        }
+
         // Setup & Engine Readiness Summary
         ZephyrusPanel {
+            Text("Game actions are unavailable: no publisher-authorized adapter is installed. Use Practice Arena for local command execution.", style = ZephyrusTypography.Caption, color = ZephyrusColors.StatusWarning)
+            Spacer(modifier = Modifier.height(ZephyrusSpacing.sm))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -100,7 +110,7 @@ fun HomeScreen(
             Spacer(modifier = Modifier.height(ZephyrusSpacing.sm))
             MetricRow(
                 "Clash Royale",
-                if (crInstalled) "Installed (com.supercell.clashroyale)" else "Not installed",
+                if (crInstalled) "Installed" else "Not installed",
                 if (crInstalled) ZephyrusColors.StatusReady else ZephyrusColors.StatusWarning
             )
             MetricRow(
@@ -189,14 +199,14 @@ fun SetupScreen(activity: MainActivity) {
     ) {
         Text("Setup & Permissions", style = ZephyrusTypography.Headline, color = ZephyrusColors.TextPrimary)
         Text(
-            "ZEPHYRUS runs 100% locally with zero network permission. Each permission activates only during an eligible Clash Royale session.",
+            "ZEPHYRUS runs locally with no network permission. Audio and perception work only in an eligible game session or explicitly activated Practice Arena.",
             style = ZephyrusTypography.Body,
             color = ZephyrusColors.TextSecondary
         )
 
         PermissionCard(
             title = "1. Accessibility Service",
-            explanation = "Detects when Clash Royale enters the foreground and executes hands-free card taps or drags without touching the screen.",
+            explanation = "Detects when Clash Royale enters or leaves the foreground. Game actions require a publisher-authorized adapter, which is not installed in this build.",
             granted = accessibilityOk,
             actionLabel = "Open Accessibility Settings",
             onAction = { activity.requestAccessibility() }

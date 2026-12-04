@@ -1,5 +1,15 @@
 # Progress Log
 
+## Codex continuation — 2026-12-04
+- Latest user steering: prioritize building/signing/publishing the APK prerelease now; defer the remaining end-to-end tests. Keep known failures and incomplete verification visible.
+- User confirmed the immediate milestone: finish the local APK and simulator tests first; live-match test remains deferred.
+- Resumed actual `D:\Zephyrus` working tree, preserved uncommitted handoff changes and the baseline. Antigravity's final packaging commit `8ead398` was reconciled without reset.
+- Added real session-bound transcript/frame JNI validation, pause/lock/permission cancellation, microphone-free typed Practice, explicit resume, offline model lifecycle, output echo guards, native Compose HUD and eight-screen integration tests. Source remains under final verification; no production-readiness claim.
+- Host Rust suite grew from 15 to 31 passing tests with targeted failing regressions; parser fixtures cover 51 supported and 24 safety-negative inputs.
+- One Android debug run passed 26/26 tests, but its screenshots were rejected due unrelated emulator dialogs. Clean isolated AVD created without altering the old AVD. Full lint completed with 0 errors / 30 warnings.
+- A subsequent clean run correctly failed on a screenshot API returning no active root, an over-specific stress status assertion, and generated speech returning truncated transcripts. Window evidence now checks actual focused window; stress uses structured verified status; speech-model investigation is active.
+- Public distribution, physical ARM64 and live-game authorization/accuracy/latency/soak gates remain unverified. Build artifacts and final reports will state these boundaries explicitly.
+
 ## Historical Summary (Phases 0–5, Completed Prior to Skill Environment Setup)
 - **Phase 0 (`fd5f2b`)**: Baseline `Clash-Commander` audited (`478,403,200` B APK), `APK_SIZE_REPORT.md`, `ATTRIBUTION.md`, `MODEL_LICENSES.md` created.
 - **Phase 1 (`3776bd0`)**: Migrated package to `com.zephyrus.controller`, adapted supplied `logo.png` into `zephyrus_crest.png` & adaptive icons, removed cloud clients (`Anthropic`, `Gemini`, `Roboflow`), established `UI_DESIGN_SYSTEM.md`.

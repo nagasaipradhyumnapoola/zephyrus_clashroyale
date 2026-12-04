@@ -2,6 +2,15 @@
 
 All notable engineering phases for **ZEPHYRUS** (`com.zephyrus.controller`) are documented here.
 
+## Continuation — Phase 9 regression hardening (2026-12-04)
+- Preserved the actual Antigravity tree, baseline and normal Phase 8 commit; corrected completion claims against fresh tests.
+- Added atomic transcript/frame session checks, speech authorization at JNI, deterministic pause/lock/revoke/restart cancellation, atomic sequence acceptance and positive outcome verification.
+- Separated typed Practice from microphone permission, added explicit resume/focus-loss suspension, made async speech readiness authoritative, stopped duplicate callbacks and hardened capture/TTS lifecycle.
+- Replaced the floating view hierarchy with the shared compact/expanded native Compose HUD; added eight-screen, JNI, lifecycle, actual model, speech-fixture and stress instrumentation.
+- Removed fake typed-input latency/voice preview values; retained original capture/VAD timing and structured verification evidence. Synchronized feedback modes with the Rust engine.
+- Excluded unused sherpa C/C++ API wrappers, pinned NDK, corrected native task inputs and minified-model reflection rules, and removed silent debug-signing fallback.
+- Replaced upstream README/release instructions with current ZEPHYRUS documentation. Physical, live-game authorization and benchmark acceptance remain explicitly unverified until measured.
+
 ## Phase 8 — APK Size & Performance Optimization
 - Configured ABI splits (`arm64-v8a` and `x86_64`), R8 full code & resource shrinking, `debugSymbolLevel = "NONE"`, Gson ProGuard keep rules, and release APK signing in [app/build.gradle.kts](file:///d:/Zephyrus/app/build.gradle.kts) (excluding keystore secrets from git).
 - Fixed all `OrtStatus*` unused-result warnings in [ort_bridge.c](file:///d:/Zephyrus/rust/zephyrus-core/c_shim/ort_bridge.c) and verified zero Clippy/C compiler warnings.

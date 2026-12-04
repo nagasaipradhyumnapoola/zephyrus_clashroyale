@@ -1,16 +1,17 @@
-# ZEPHYRUS Voice Pipeline (Whisper + Intent + Knowledge + Echo)
+# Offline voice pipeline
 
-## Bidirectional Offline Flow
-- **Input (`Whisper`)**: `AudioRecord (16 kHz PCM16, VOICE_COMMUNICATION + AcousticEchoCanceler)` -> `Silero VAD (int8)` -> `Streaming English Zipformer (20M int8)` -> Endpointed stable transcript -> `ZephyrusNative.nativeParseTranscript()` (Rust `IntentParser`).
-- **Output (`Echo`)**: `EchoResponseEngine` (Rust) -> `EchoSpeechManager` (Kotlin, Android `TextToSpeech` using installed offline English voices, priority queue, deduplication, TTL expiry, and `ToneGenerator` earcon fallback).
+AudioRecord captures 16 kHz PCM16 in 512-sample chunks. Silero VAD and streaming English Zipformer 20M int8 run through native sherpa-onnx. Stable transcripts reach the Rust intent/scheduler via JNI; no cloud fallback or autonomous strategy exists.
 
-## Echo Self-Recognition Prevention
-1. Hardware `AcousticEchoCanceler` attached to the `AudioRecord` audio session when supported.
-2. Output-aware microphone frame gating (`EchoSpeechManager.shouldGateMicrophone()`) active during TTS utterance playback plus a `320 ms` acoustic tail guard.
-3. Transcript similarity guard (`EchoSpeechManager.isSelfEchoTranscript()`) discarding phrases matching recent TTS output.
+Recognition events retain their capture-session ID. Model load signals explicit readiness; neither a fixed timer nor the load worker starts recording independently. Stop invalidates generation/session checks, unblocks read, and leaves cleanup to the worker owning the native models.
 
-## Supported Feedback Modes
-- `MINIMAL`: Critical alerts and command confirmations only.
-- `NORMAL` *(default)*: Command confirmations, elixir alerts, and session status.
-- `BEGINNER`: Card costs, arena zone definitions, hand summaries, and gameplay hints.
-- `SILENT`: Visual HUD feedback only; TTS muted.
+Output uses an installed offline English Android TTS voice. Network-dependent voices and missing voice data are excluded. Missing voices lead to installation guidance or eligible earcons/HUD. Modes: Beginner, Normal, Minimal, Silent.
+
+Echo controls: hardware AEC if supported; playback-aware input gate plus tail; recognizer/VAD reset across output; recent-output transcript rejection. Real-room echo effectiveness remains an acoustic test.
+
+Microphone inference is gated during TTS and its tail; full-duplex spoken interruption is not established. Use Minimal/Silent feedback when command availability matters, or the HUD/notification emergency stop during speech. A paused companion is resumed explicitly from Home.
+
+## Timing
+
+PCM sample positions are anchored to recorder start. Completed VAD segment positions estimate speech onset/end. Recognition timing includes subsequent endpoint silence and native decode. The current greedy endpoint rule includes 550 ms trailing silence. Recorder buffering and VAD introduce uncertainty: report **estimated VAD endpoint**, not acoustic ground truth.
+
+Typed input sets speech fields to zero and produces no speech-to-action/verified samples. Historical ~170 ms claims are not ZEPHYRUS results. Accent/card-name speech accuracy, physical latency percentiles and acoustic echo tests remain unmeasured.
