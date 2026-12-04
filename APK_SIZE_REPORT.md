@@ -36,4 +36,24 @@ Source artifact analyzed via ZIP Central Directory inspection:
   - Remove cloud clients (`AnthropicClient`, `GeminiClient`, `RoboflowClient`), `okhttp3`, and `coil-compose`.
   - Package `arm64-v8a` separately (`splits { abi }`), enable R8 (`isMinifyEnabled = true`, `isShrinkResources = true`), strip native debug symbols, and enable LTO + `opt-level = "z"` for the Rust `libzephyrus_core.so`.
 
-*Optimized measurements will be recorded here upon completion of Phase 8 and Phase 10.*
+*Measured Phase 8 Release APK Results (`app-arm64-v8a-release.apk` -> `ZEPHYRUS-v1.0.0-arm64-v8a.apk`):*
+
+## Phase 8 Optimized Release APK Breakdown (Measured)
+
+Source artifact analyzed via ZIP Central Directory inspection (`assembleRelease` with ABI splits, R8 minification, resource shrinking, Rust `opt-level = "z"` + ThinLTO + symbol stripping, and `debugSymbolLevel = "NONE"`):
+
+- **`arm64-v8a` Release APK (`ZEPHYRUS-v1.0.0-arm64-v8a.apk`)**: **`60,847,813` bytes (`58.03 MiB` / `60.85 MB`)** — **87.28% reduction** from `478,403,200` bytes (`456.24 MiB`), well within the `<= 80 MB` target.
+- **`x86_64` Release APK (`ZEPHYRUS-v1.0.0-x86_64.apk`)**: **`63,825,136` bytes (`60.87 MiB` / `63.83 MB`)**.
+
+| Component (`arm64-v8a` Release) | Compressed Bytes | Compressed (MiB) | Uncompressed (MiB) | Files | Delta vs Baseline |
+|---|---:|---:|---:|---:|---|
+| `assets/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17-mobile` | 30,513,031 | 29.10 | 33.54 | 4 | `-130.92 MiB` (migrated to 20M streaming int8) |
+| `lib/arm64-v8a` (uncompressed page-aligned `.so` for direct `mmap`) | 25,906,768 | 24.71 | 24.71 | 7 | `-58.06 MiB` (`libpytorch_jni_lite.so` removed; `libzephyrus_core.so` = `607,376` B) |
+| `classes.dex` (R8 minified single DEX) | 2,572,516 | 2.45 | 2.45 | 1 | `-27.81 MiB` (13 DEX -> 1 DEX) |
+| `assets/card_classifier.onnx` (INT8) | 1,117,667 | 1.07 | 1.55 | 1 | `-4.19 MiB` (`card_classifier.ptl` removed) |
+| `res/` + `resources.arsc` (R8 shrunk) | 466,890 | 0.45 | 0.50 | 273 | `-1.67 MiB` (815 -> 273 resource entries) |
+| `assets/silero_vad.int8.onnx` | 148,416 | 0.14 | 0.20 | 1 | `-1.73 MiB` (FP32 -> INT8) |
+| `assets/*.json`, `hotwords.txt`, `baseline.prof*`, `META-INF` | ~30,000 | ~0.03 | ~0.09 | ~80 | Removed `okhttp3` & unused assets |
+
+> [!NOTE]
+> Native `.so` libraries remain uncompressed (`useLegacyPackaging = false`) so Android loads them directly via zero-copy `mmap` from the APK (faster startup, lower installed `/data/app` storage overhead, and 16KB page compatibility). Switching to compressed `useLegacyPackaging = true` could save an additional ~13 MB in download size at the cost of extra installed disk space on-device, and is unnecessary given the `58.03 MiB` (`60.85 MB`) size already clears the `80 MB` ceiling with ~20 MB headroom.

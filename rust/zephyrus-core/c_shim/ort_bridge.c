@@ -39,8 +39,10 @@ int32_t zephyrus_ort_init(const char* model_path) {
         g_ort->ReleaseStatus(st);
         return -7;
     }
-    g_ort->SetIntraOpNumThreads(opts, 2);
-    g_ort->SetSessionGraphOptimizationLevel(opts, ORT_ENABLE_BASIC);
+    OrtStatus* s_threads = g_ort->SetIntraOpNumThreads(opts, 2);
+    if (s_threads != NULL) g_ort->ReleaseStatus(s_threads);
+    OrtStatus* s_opt = g_ort->SetSessionGraphOptimizationLevel(opts, ORT_ENABLE_BASIC);
+    if (s_opt != NULL) g_ort->ReleaseStatus(s_opt);
 
     st = g_ort->CreateSession(g_env, model_path, opts, &g_session);
     g_ort->ReleaseSessionOptions(opts);
@@ -112,18 +114,29 @@ int32_t zephyrus_ort_classify(const float* chw_rgb_224, float* out_probs, int32_
 
     OrtTensorTypeAndShapeInfo* shape_info = NULL;
     size_t elem_count = 0;
-    if (g_ort->GetTensorTypeAndShape(output_tensor, &shape_info) == NULL) {
-        g_ort->GetDimensionsCount(shape_info, &elem_count);
+    OrtStatus* s_shape = g_ort->GetTensorTypeAndShape(output_tensor, &shape_info);
+    if (s_shape == NULL && shape_info != NULL) {
+        OrtStatus* s_cnt = g_ort->GetDimensionsCount(shape_info, &elem_count);
+        if (s_cnt != NULL) {
+            g_ort->ReleaseStatus(s_cnt);
+            elem_count = 0;
+        }
         int64_t dims[4] = {0, 0, 0, 0};
-        if (elem_count <= 4 && g_ort->GetDimensions(shape_info, dims, elem_count) == NULL) {
-            int64_t count = (elem_count >= 2) ? dims[1] : dims[0];
-            if (count > max_classes) count = max_classes;
-            if (count > 0) memcpy(out_probs, out_data, (size_t)count * sizeof(float));
-            g_ort->ReleaseTensorTypeAndShapeInfo(shape_info);
-            g_ort->ReleaseValue(output_tensor);
-            return (int32_t)count;
+        if (elem_count > 0 && elem_count <= 4) {
+            OrtStatus* s_dims = g_ort->GetDimensions(shape_info, dims, elem_count);
+            if (s_dims == NULL) {
+                int64_t count = (elem_count >= 2) ? dims[1] : dims[0];
+                if (count > max_classes) count = max_classes;
+                if (count > 0) memcpy(out_probs, out_data, (size_t)count * sizeof(float));
+                g_ort->ReleaseTensorTypeAndShapeInfo(shape_info);
+                g_ort->ReleaseValue(output_tensor);
+                return (int32_t)count;
+            }
+            g_ort->ReleaseStatus(s_dims);
         }
         g_ort->ReleaseTensorTypeAndShapeInfo(shape_info);
+    } else if (s_shape != NULL) {
+        g_ort->ReleaseStatus(s_shape);
     }
 
     g_ort->ReleaseValue(output_tensor);

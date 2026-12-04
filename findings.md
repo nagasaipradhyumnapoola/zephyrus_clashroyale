@@ -1,5 +1,12 @@
 # Findings & Research Notes
 
+## Codex Resume Audit (2026-12-04)
+- Located the existing working tree at `D:\Zephyrus`; HEAD and cached origin/main are `7429af8`. The local and origin baseline branches both point to `d627a26`; preserve them.
+- Ten pre-existing modified files cover Compose lifecycle collection, signing/ABI packaging, ProGuard, ignore rules, and ONNX C error cleanup. No reset or checkout was performed.
+- Continuity files conflict: `task_plan.md` still requires Phase 7 visual verification, while `IMPLEMENTATION_STATUS.md` labels Phase 7 complete and Phase 8 active. Treat completion claims as historical until freshly reproduced.
+- Android test source currently contains one JNI integration test; no JVM unit-test directory exists. No ADB devices were attached at audit entry. Physical-device and runtime benchmark results remain unverified.
+- Existing signing files are present and ignored; their contents must not be printed or committed.
+
 ## Environment & Toolchain (Verified 2026-12-04)
 - **Workspace**: `D:\Zephyrus` (`git` remotes: `origin` -> `nagasaipradhyumnapoola/zephyrus_clashroyale`, `upstream` -> `youssofal/Clash-Commander`).
 - **Rust**: `rustc 1.97.0`, `cargo 1.97.0`, installed targets: `aarch64-linux-android`, `x86_64-linux-android`, `x86_64-pc-windows-msvc`.

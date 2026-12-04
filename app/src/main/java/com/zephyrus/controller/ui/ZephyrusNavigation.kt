@@ -7,6 +7,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zephyrus.controller.MainActivity
 import com.zephyrus.controller.R
 import com.zephyrus.controller.data.SettingsRepository
@@ -29,7 +30,7 @@ enum class ZephyrusRoute(val label: String) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ZephyrusAppShell(activity: MainActivity, settingsRepo: SettingsRepository) {
-    val settings by settingsRepo.settingsFlow.collectAsState(initial = ZephyrusSettings())
+    val settings by settingsRepo.settingsFlow.collectAsStateWithLifecycle(initialValue = ZephyrusSettings())
     var currentRoute by remember { mutableStateOf(ZephyrusRoute.HOME) }
 
     Scaffold(

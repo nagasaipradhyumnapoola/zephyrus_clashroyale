@@ -7,6 +7,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -26,7 +27,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(settingsRepo: SettingsRepository) {
-    val settings by settingsRepo.settingsFlow.collectAsState(initial = ZephyrusSettings())
+    val settings by settingsRepo.settingsFlow.collectAsStateWithLifecycle(initialValue = ZephyrusSettings())
     val scope = rememberCoroutineScope()
     var showLicenses by remember { mutableStateOf(false) }
 

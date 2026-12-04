@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,8 +34,8 @@ import java.io.File
 @Composable
 fun PracticeScreen(activity: MainActivity) {
     val deck by activity.deckCards
-    val hud by CommandRouter.hudState.collectAsState()
-    val snapshot by activity.lifecycleSnapshot.collectAsState()
+    val hud by CommandRouter.hudState.collectAsStateWithLifecycle()
+    val snapshot by activity.lifecycleSnapshot.collectAsStateWithLifecycle()
 
     var practiceMicActive by remember { mutableStateOf(false) }
     var simPhase by remember { mutableStateOf("NORMAL_1X") }
@@ -220,7 +221,7 @@ fun PracticeScreen(activity: MainActivity) {
                 for (i in (playLog.size() - 1) downTo maxOf(0, playLog.size() - 4)) {
                     val entry = playLog.get(i).asJsonObject
                     Text(
-                        "· ${entry.get("card").asString} -> ${entry.get("zone").asString} (${entry.get("cost").asInt}⚡)",
+                        "· ${entry.get("card").asString} -> ${entry.get("zone").asString} (${entry.get("cost").asInt} elixir)",
                         style = ZephyrusTypography.Mono,
                         color = ZephyrusColors.StatusReady
                     )

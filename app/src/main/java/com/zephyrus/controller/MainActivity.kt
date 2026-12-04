@@ -255,12 +255,16 @@ class MainActivity : ComponentActivity() {
             else -> null
         }
         if (!cards.isNullOrEmpty()) {
-            DeckManager.setDeck(cards, this)
-            deckCards.value = cards
-            updateDeckModelWarning(cards)
-            SpeechService.instance?.reloadHotwords()
+            applyImportedDeck(cards)
             Log.i(TAG, "DECK: Loaded ${cards.size} cards")
         }
+    }
+
+    fun applyImportedDeck(cards: List<DeckManager.CardInfo>) {
+        DeckManager.setDeck(cards, this)
+        deckCards.value = cards
+        updateDeckModelWarning(cards)
+        SpeechService.instance?.reloadHotwords()
     }
 
     private fun updateDeckModelWarning(cards: List<DeckManager.CardInfo>) {

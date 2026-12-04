@@ -7,6 +7,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -29,10 +30,10 @@ import kotlinx.coroutines.launch
 @Composable
 fun VoiceScreen(settingsRepo: SettingsRepository) {
     val context = LocalContext.current
-    val settings by settingsRepo.settingsFlow.collectAsState(initial = com.zephyrus.controller.data.ZephyrusSettings())
-    val hasOffline by EchoSpeechManager.hasOfflineVoice.collectAsState()
-    val offlineVoices by EchoSpeechManager.offlineVoiceNames.collectAsState()
-    val selectedVoice by EchoSpeechManager.selectedVoiceName.collectAsState()
+    val settings by settingsRepo.settingsFlow.collectAsStateWithLifecycle(initialValue = com.zephyrus.controller.data.ZephyrusSettings())
+    val hasOffline by EchoSpeechManager.hasOfflineVoice.collectAsStateWithLifecycle()
+    val offlineVoices by EchoSpeechManager.offlineVoiceNames.collectAsStateWithLifecycle()
+    val selectedVoice by EchoSpeechManager.selectedVoiceName.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
 
     Column(
@@ -226,8 +227,7 @@ fun DeckScreen(activity: MainActivity) {
                 onClick = {
                     val parsed = DeckManager.parseDeckFromText(deckInput)
                     if (!parsed.isNullOrEmpty()) {
-                        DeckManager.setDeck(parsed, activity)
-                        activity.deckCards.value = parsed
+                        activity.applyImportedDeck(parsed)
                         deckInput = ""
                     }
                 },

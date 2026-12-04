@@ -7,8 +7,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -32,14 +32,14 @@ fun HomeScreen(
     onOpenSetup: () -> Unit,
     onOpenPractice: () -> Unit
 ) {
-    val snapshot by activity.lifecycleSnapshot.collectAsState()
+    val snapshot by activity.lifecycleSnapshot.collectAsStateWithLifecycle()
     val overlayOk by activity.overlayGranted
     val accessibilityOk by activity.accessibilityEnabled
     val micOk by activity.micGranted
     val notifOk by activity.notificationGranted
     val captureOk by activity.captureRunning
     val crInstalled by activity.clashRoyaleInstalled
-    val hasOfflineTts by EchoSpeechManager.hasOfflineVoice.collectAsState()
+    val hasOfflineTts by EchoSpeechManager.hasOfflineVoice.collectAsStateWithLifecycle()
     val deck by activity.deckCards
 
     val coreReady = overlayOk && accessibilityOk && micOk && notifOk
@@ -177,8 +177,8 @@ fun SetupScreen(activity: MainActivity) {
     val micOk by activity.micGranted
     val notifOk by activity.notificationGranted
     val captureOk by activity.captureRunning
-    val hasOfflineTts by EchoSpeechManager.hasOfflineVoice.collectAsState()
-    val offlineVoices by EchoSpeechManager.offlineVoiceNames.collectAsState()
+    val hasOfflineTts by EchoSpeechManager.hasOfflineVoice.collectAsStateWithLifecycle()
+    val offlineVoices by EchoSpeechManager.offlineVoiceNames.collectAsStateWithLifecycle()
 
     Column(
         modifier = Modifier

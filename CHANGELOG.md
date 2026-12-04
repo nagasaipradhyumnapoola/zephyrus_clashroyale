@@ -2,6 +2,11 @@
 
 All notable engineering phases for **ZEPHYRUS** (`com.zephyrus.controller`) are documented here.
 
+## Phase 8 — APK Size & Performance Optimization
+- Configured ABI splits (`arm64-v8a` and `x86_64`), R8 full code & resource shrinking, `debugSymbolLevel = "NONE"`, Gson ProGuard keep rules, and release APK signing in [app/build.gradle.kts](file:///d:/Zephyrus/app/build.gradle.kts) (excluding keystore secrets from git).
+- Fixed all `OrtStatus*` unused-result warnings in [ort_bridge.c](file:///d:/Zephyrus/rust/zephyrus-core/c_shim/ort_bridge.c) and verified zero Clippy/C compiler warnings.
+- Built and verified signed `ZEPHYRUS-v1.0.0-arm64-v8a.apk` at **`60,847,813` bytes (`58.03 MiB`)**, an **87.28% reduction** from the `478,403,200`-byte baseline (`APK_SIZE_REPORT.md`).
+
 ## Phase 7 — Production UI & Floating HUD
 - Rebuilt the entire frontend in Jetpack Compose using the ZEPHYRUS near-black/charcoal design system across 8 screens: `Home` (64dp accessible master toggle + readiness), `Setup` (permission explanations + offline TTS installer check), `Practice` (live local simulator with regenerating elixir and hand cycling), `Voice` (feedback modes, rate/pitch/volume, VAD sensitivity, offline voice preview), `Deck` (active cards, elixir costs, tap-to-explain, link import), `Performance` (real APK/model/RAM/latency telemetry), `Settings` (Tap-Tap vs Drag-Drop, privacy audit, licenses, developer toggle), and `Diagnostics` (developer-only NLU fixture playback + Rust health JSON).
 - Rebuilt `OverlayManager` as a compact/expanded draggable floating HUD showing the supplied crest, live VAD activity, elixir + confidence, latest transcript/status, measured latency, hand + queue, and mute/stop controls.

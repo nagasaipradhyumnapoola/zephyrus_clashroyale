@@ -1,11 +1,15 @@
 # Handoff docs (contain API keys)
 HANDOFF.md
 
-# Build outputs
+# Build outputs & release staging
 build/
 app/build/
 .gradle/
 *.apk
+*.jks
+*.keystore
+keystore.properties
+release/
 rust/target/
 
 # Large model files (downloaded via scripts/bootstrap_sherpa_deps.ps1)
