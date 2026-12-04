@@ -21,3 +21,5 @@ Start with typed Practice, which needs no sensitive permissions. Voice uses expl
 6. Test and benchmark reports distinguish generated fixtures, simulator, emulator and physical results.
 
 Checksums and exact measured package breakdown are generated from the delivered bytes, not copied from historical Phase 8 builds.
+
+RC1 source commit: `30aa69c46c4fbe652f8aeec9c4da156543957e4f`. GitHub prerelease tag: `v1.0.0-rc.1`. ARM64 APK is 56,201,289 bytes; see `SHA256SUMS.txt` and `APK_AUDIT-*.json` assets. The speech-prefix failure remains open and the newest runtime tests are deferred.

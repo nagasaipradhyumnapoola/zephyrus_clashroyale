@@ -1,5 +1,30 @@
 # ZEPHYRUS APK Size Report
 
+## RC1 Experimental Prerelease — 2026-12-04
+
+Measured from the signed APK built from source commit `30aa69c46c4fbe652f8aeec9c4da156543957e4f`. This is package verification, not runtime acceptance.
+
+- ARM64: **56,201,289 bytes / 56.201 MB / 53.598 MiB**. Passes the 80,000,000-byte target; the 50 MB stretch target is not met.
+- x86_64: **58,802,922 bytes / 58.803 MB / 56.079 MiB**.
+- ARM64 SHA256: `0f8dfffe3dca8a6530b19f6377441160f0d3e3e21f3f82d8e69b4aeeb9b3cc90`.
+- x86_64 SHA256: `5bd2acd29aa07c45f785d3da4ef2cd9e9c12b51dc78b49363067dda0756b80e0`.
+- Both signatures verified with APK Signature Scheme v2 using the existing ZEPHYRUS release certificate. No debug-signing fallback.
+- APK ZIP alignment check passes; all five ARM64 native libraries have 16 KiB PT_LOAD alignment. This does not claim execution on a physical 16 KiB-page device.
+- Only the selected ABI is packaged. No PyTorch runtime, extra sherpa C/C++ wrappers or duplicate speech-model variants are bundled. Production manifest has no INTERNET permission.
+
+| ARM64 group | ZIP entry bytes | Raw bytes | Files |
+|---|---:|---:|---:|
+| Speech model + tokens | 30,513,031 | 35,166,853 | 4 |
+| Native libraries | 21,220,912 | 21,220,912 | 5 |
+| DEX | 2,615,940 | 2,615,940 | 1 |
+| Card classifier + VAD | 1,266,083 | 1,842,490 | 2 |
+| Resources | 466,938 | 523,245 | 273 |
+| Other | 31,679 | 107,101 | 81 |
+
+ZIP headers/signatures/alignment account for the remainder. `APK_AUDIT-*.json` release assets contain individual model hashes. Runtime memory, latency, accuracy and stability targets remain unmeasured; a known speech-prefix failure is disclosed in TEST_REPORT.md.
+
+The sections below retain historical Phase 0/8 measurements; they are not the current RC1 byte counts.
+
 ## Baseline Package Breakdown (Measured)
 
 Source artifact analyzed via ZIP Central Directory inspection:

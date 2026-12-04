@@ -1,13 +1,13 @@
 # Benchmark report
 
-No historical baseline latency is reused as a result. Final APK bytes and measured emulator stress values are recorded after final verification; this is not an ARM64 gameplay benchmark.
+No historical baseline latency is reused as a result. RC1 ARM64 package size is **56,201,289 bytes**, with signatures/checksums verified. Runtime benchmarks and the latest emulator stress run are deferred at the user's request; this is not an ARM64 gameplay benchmark.
 
 | Requirement | Target | Evidence boundary |
 |---|---|---|
-| Offline ARM64 APK | <=80,000,000 bytes; stretch <=50,000,000 | Measure actual signed final APK and all models |
+| Offline ARM64 APK | <=80,000,000 bytes; stretch <=50,000,000 | RC1 56,201,289 bytes: primary target met, stretch not met |
 | Speech-end to action | Median <=350 ms / P95 <=600 ms | Physical/acoustic unmeasured; estimated VAD endpoint includes endpoint/decode delay |
 | Speech-end to verified | Median <=700 ms / P95 <=1200 ms, excluding waits | Physical unmeasured; current telemetry also needs intentional waits separated for this acceptance comparison |
-| Intent accuracy | >=97% | 75 deterministic fixtures passed before final review; no held-out acoustic corpus |
+| Intent accuracy | >=97% | 75 deterministic fixtures in the passing 33-test host suite; no held-out acoustic corpus |
 | Card and elixir | >=98% each | No labeled live-match corpus |
 | Simulator verification | >=99% | Scenario tests, plus final stress results; no complete-match claim |
 | Ordering/cancel/stale | 100% defined suite | Tested logical cases; not universal proof |

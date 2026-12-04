@@ -2,6 +2,12 @@
 
 All notable engineering phases for **ZEPHYRUS** (`com.zephyrus.controller`) are documented here.
 
+## v1.0.0-rc.1 — Experimental APK Prerelease
+- Published at user request before remaining tests, with the known speech-prefix failure disclosed and live-game adapter disabled.
+- Signed ARM64 APK: 56,201,289 bytes; signed x86_64 APK: 58,802,922 bytes. Both APK Signature Scheme v2 checks pass. SHA256 and measured model/package audits are release assets.
+- All five ARM64 native libraries and APK ZIP entries meet the inspected 16 KiB structural alignment. Physical execution remains unverified.
+- Source milestone `30aa69c`; full latest Android/release tests, stress/soak, human speech, physical ARM64 and live-match verification remain deferred.
+
 ## Continuation — Phase 9 regression hardening (2026-12-04)
 - Preserved the actual Antigravity tree, baseline and normal Phase 8 commit; corrected completion claims against fresh tests.
 - Added atomic transcript/frame session checks, speech authorization at JNI, deterministic pause/lock/revoke/restart cancellation, atomic sequence acceptance and positive outcome verification.
