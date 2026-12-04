@@ -2,10 +2,14 @@
 
 All notable engineering phases for **ZEPHYRUS** (`com.zephyrus.controller`) are documented here.
 
+## Phase 4 — Offline Bidirectional Voice Pipeline
+- Implemented Rust NLU (`aliases.rs`, `knowledge.rs`, `intent.rs`, `response.rs`) supporting single/sequential commands, inline corrections, hand/elixir/affordability/card/mechanic/zone queries, cancellation, pause/resume, feedback modes, and ambiguity clarification.
+- Switched offline ASR from the 180 MiB offline model to streaming English Zipformer (`20M int8`, `33.54 MiB`) + `silero_vad.int8.onnx` (`212 KB`) via `OnlineRecognizer`.
+- Implemented `EchoSpeechManager` using Android native offline `TextToSpeech` with priority, deduplication, TTL expiry, earcon fallback, `AcousticEchoCanceler`, and output-aware microphone gating.
+- Updated `scripts/bootstrap_sherpa_deps.ps1` and documented the pipeline in [VOICE_PIPELINE.md](VOICE_PIPELINE.md).
+
 ## Phase 3 — Game-Scoped Lifecycle Controller
-- Implemented `SentinelController` (`lifecycle/SentinelController.kt`) backed by Rust `SessionManager` (`LIFECYCLE.md`) with all 9 explicit states (`DISABLED`, `STANDBY`, `NEEDS_PERMISSION`, `ACTIVATING`, `GAME_LOBBY`, `BATTLE_ACTIVE`, `PAUSED`, `SESSION_ENDED`, `ERROR`).
-- Added event-driven foreground detection via `ZephyrusAccessibilityService` (`TYPE_WINDOW_STATE_CHANGED`), screen lock/unlock receiver, emergency stop broadcasts on notifications, and strict fail-closed audio/frame suspension outside `com.supercell.clashroyale`.
-- Added Jetpack `DataStore` settings repository (`SettingsRepository.kt`) and both `TAP_TAP` and `DRAG_DROP` hands-free gesture execution in `ZephyrusAccessibilityService`.
+- Implemented `SentinelController` backed by Rust `SessionManager` (`LIFECYCLE.md`) with 9 states, screen-lock receiver, emergency stop notifications, DataStore settings, and Tap-Tap / Drag-Drop Accessibility execution.
 
 ## Phase 2 — Rust Native Foundation
 - Created the `rust/zephyrus-core` workspace (`error`, `session`, `telemetry`, `engine`, `jni_bridge`) with NDK cross-compilation for `arm64-v8a` and `x86_64`.

@@ -8,11 +8,12 @@ app/build/
 *.apk
 rust/target/
 
-# Large model files (download separately)
+# Large model files (downloaded via scripts/bootstrap_sherpa_deps.ps1)
 app/src/main/assets/sherpa-onnx-moonshine-base-en-int8/
-app/src/main/assets/sherpa-onnx-zipformer-en-2023-04-01/*
-!app/src/main/assets/sherpa-onnx-zipformer-en-2023-04-01/bpe.vocab
+app/src/main/assets/sherpa-onnx-zipformer-en-2023-04-01/
+app/src/main/assets/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17-mobile/
 app/src/main/assets/silero_vad.onnx
+app/src/main/assets/silero_vad.int8.onnx
 
 # Native shared libraries (~24MB)
 app/src/main/jniLibs/

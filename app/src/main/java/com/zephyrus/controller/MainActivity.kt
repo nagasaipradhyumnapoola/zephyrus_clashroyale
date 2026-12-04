@@ -27,6 +27,8 @@ import com.zephyrus.controller.detection.HandDetector
 import com.zephyrus.controller.lifecycle.SentinelController
 import com.zephyrus.controller.nativecore.ZephyrusNative
 import com.zephyrus.controller.overlay.OverlayManager
+import com.zephyrus.controller.speech.EchoPriority
+import com.zephyrus.controller.speech.EchoSpeechManager
 import com.zephyrus.controller.speech.SpeechService
 import com.zephyrus.controller.ui.screens.ZephyrusPhase1Screen
 import com.zephyrus.controller.ui.theme.ZephyrusTheme
@@ -65,6 +67,16 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         SentinelController.init(this)
+        EchoSpeechManager.init(this)
+        SentinelController.registerSpeechCallbacks(
+            onSpeak = { text, urgent ->
+                EchoSpeechManager.speak(
+                    text = text,
+                    priority = if (urgent) EchoPriority.URGENT else EchoPriority.NORMAL
+                )
+            },
+            onStopSpeech = { EchoSpeechManager.stopSpeaking() }
+        )
         rustCoreVersion.value = ZephyrusNative.safeVersion()
         Coordinates.init(this)
         DeckManager.loadCardDatabase(assets)

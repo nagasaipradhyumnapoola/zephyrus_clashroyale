@@ -124,6 +124,28 @@ object ZephyrusNative {
 
     fun isSessionEligible(sessionId: Long): Boolean = isLoaded && nativeIsSessionEligible(sessionId)
 
+    fun loadCardDataJson(json: String): Long =
+        if (isLoaded) nativeLoadCardDataJson(json) else 0L
+
+    fun parseTranscriptJson(
+        transcript: String,
+        deckCards: List<String>,
+        nowMs: Long = SystemClock.elapsedRealtime()
+    ): String = if (isLoaded) {
+        nativeParseTranscript(transcript, gson.toJson(deckCards), nowMs)
+    } else {
+        "{}"
+    }
+
+    fun explainCard(cardName: String): String =
+        if (isLoaded) nativeExplainCard(cardName) else ""
+
+    fun explainMechanic(topic: String): String =
+        if (isLoaded) nativeExplainMechanic(topic) else ""
+
+    fun explainZone(zoneId: String): String =
+        if (isLoaded) nativeExplainZone(zoneId) else ""
+
     fun getHealthJson(): String = if (isLoaded) nativeGetHealthJson() else "{}"
 
     @JvmStatic private external fun nativeInit(nowMs: Long): String
@@ -147,5 +169,10 @@ object ZephyrusNative {
     @JvmStatic private external fun nativeIsAudioAllowed(): Boolean
     @JvmStatic private external fun nativeCurrentSessionId(): Long
     @JvmStatic private external fun nativeIsSessionEligible(sessionId: Long): Boolean
+    @JvmStatic private external fun nativeLoadCardDataJson(cardDataJson: String): Long
+    @JvmStatic private external fun nativeParseTranscript(transcript: String, deckJson: String, nowMs: Long): String
+    @JvmStatic private external fun nativeExplainCard(cardName: String): String
+    @JvmStatic private external fun nativeExplainMechanic(topic: String): String
+    @JvmStatic private external fun nativeExplainZone(zoneId: String): String
     @JvmStatic private external fun nativeGetHealthJson(): String
 }

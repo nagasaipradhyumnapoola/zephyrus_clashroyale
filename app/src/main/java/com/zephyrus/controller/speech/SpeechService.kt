@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -11,423 +12,358 @@ import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.ActivityCompat
 import com.k2fsa.sherpa.onnx.*
 import com.zephyrus.controller.R
+import com.zephyrus.controller.deck.DeckManager
 import com.zephyrus.controller.lifecycle.SentinelController
 import com.zephyrus.controller.nativecore.ZephyrusNative
+import java.io.File
 import kotlin.concurrent.thread
 
+data class SpeechRecognitionEvent(
+    val text: String,
+    val onsetMs: Long,
+    val endpointMs: Long,
+    val recognitionDoneMs: Long,
+    val isPartial: Boolean
+)
+
+/**
+ * Game-scoped offline streaming speech recognizer using Silero VAD (int8) +
+ * streaming English Zipformer (20M int8) with output-aware echo gating.
+ */
 class SpeechService : Service() {
 
     companion object {
-        private const val TAG = "Zephyrus"
+        private const val TAG = "ZephyrusVoice"
         private const val CHANNEL_ID = "zephyrus_speech"
         private const val NOTIFICATION_ID = 1002
         private const val SAMPLE_RATE = 16000
-        private const val SILENCE_PADDING_SAMPLES = 4800 // 300ms at 16kHz
+        private const val STREAM_MODEL_DIR = "sherpa-onnx-streaming-zipformer-en-20M-2023-02-17-mobile"
+        private const val VAD_MODEL_ASSET = "silero_vad.int8.onnx"
 
         var instance: SpeechService? = null
             private set
+
+        @Volatile
+        var vadThreshold: Float = 0.5f
     }
 
     private val handler = Handler(Looper.getMainLooper())
 
     private var vad: Vad? = null
-    private var offlineRecognizer: OfflineRecognizer? = null
+    private var onlineRecognizer: OnlineRecognizer? = null
     private var audioRecord: AudioRecord? = null
+    private var aec: AcousticEchoCanceler? = null
     private var recordingThread: Thread? = null
 
     @Volatile
     private var isListening = false
+
+    @Volatile
     private var isModelLoaded = false
+
     @Volatile
     private var isReloadingHotwords = false
 
-    // Callback for transcript results - set by OverlayManager
+    @Volatile
+    var isVoiceActivityDetected = false
+        private set
+
     var onTranscript: ((text: String, latencyMs: Long) -> Unit)? = null
+    var onRecognitionEvent: ((SpeechRecognitionEvent) -> Unit)? = null
+    var onPartialTranscript: ((String) -> Unit)? = null
 
     fun isReady(): Boolean = isModelLoaded
+    fun isActivelyListening(): Boolean = isListening
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         instance = this
-        Log.i(TAG, "STT: SpeechService created")
+        Log.i(TAG, "SpeechService created")
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
-        Log.i(TAG, "STT: Foreground service started")
-
-        // Load models in background
-        thread {
+        thread(name = "Zephyrus-ModelLoad") {
             loadModels()
         }
-
         return START_NOT_STICKY
     }
 
     private fun loadModels() {
+        if (isModelLoaded) return
         try {
-            val startTime = System.currentTimeMillis()
-            Log.i(TAG, "STT: Model loading started...")
-
-            // Extract model files from APK assets to filesystem (one-time).
-            // sherpa-onnx cannot mix asset paths and filesystem paths in the same
-            // recognizer config — all paths must be filesystem when using deck
-            // hotwords (written by DeckManager to filesDir). So we extract once
-            // and always use filesystem paths with assetManager = null.
+            val startTime = SystemClock.elapsedRealtime()
             extractModelFiles(application)
-
             val filesDir = application.filesDir.absolutePath
 
-            // Initialize VAD (filesystem path, no assetManager)
-            Log.i(TAG, "STT: Initializing Silero VAD...")
             val vadConfig = VadModelConfig(
                 sileroVadModelConfig = SileroVadModelConfig(
-                    model = "$filesDir/silero_vad.onnx",
-                    minSilenceDuration = 0.25f,
-                    minSpeechDuration = 0.25f,
-                    threshold = 0.5f,
+                    model = "$filesDir/$VAD_MODEL_ASSET",
+                    minSilenceDuration = 0.22f,
+                    minSpeechDuration = 0.20f,
+                    threshold = vadThreshold.coerceIn(0.25f, 0.85f),
                     windowSize = 512,
                 ),
                 sampleRate = SAMPLE_RATE,
             )
             vad = Vad(config = vadConfig)
-            Log.i(TAG, "STT: Silero VAD initialized")
 
-            // Initialize Zipformer Transducer with hotword biasing
-            // Use deck-boosted hotwords if available (written by DeckManager),
-            // otherwise fall back to default hotwords from assets.
-            val deckHotwords = java.io.File(application.filesDir,
-                com.zephyrus.controller.deck.DeckManager.DECK_HOTWORDS_FILE)
-            val hotwordsPath = if (deckHotwords.exists()) {
-                Log.i(TAG, "STT: Using deck-boosted hotwords from ${deckHotwords.absolutePath}")
-                deckHotwords.absolutePath
-            } else {
-                Log.i(TAG, "STT: Using default hotwords (no deck loaded yet)")
-                "$filesDir/hotwords.txt"
-            }
-
-            Log.i(TAG, "STT: Initializing Zipformer Transducer int8 with hotwords...")
-            val modelDir = "$filesDir/sherpa-onnx-zipformer-en-2023-04-01"
-            val recognizerConfig = OfflineRecognizerConfig(
-                featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
-                modelConfig = OfflineModelConfig(
-                    transducer = OfflineTransducerModelConfig(
-                        encoder = "$modelDir/encoder-epoch-99-avg-1.int8.onnx",
-                        decoder = "$modelDir/decoder-epoch-99-avg-1.int8.onnx",
-                        joiner = "$modelDir/joiner-epoch-99-avg-1.int8.onnx",
-                    ),
-                    tokens = "$modelDir/tokens.txt",
-                    numThreads = 2,
-                    debug = false,
-                    provider = "cpu",
-                    modelingUnit = "bpe",
-                    bpeVocab = "$modelDir/bpe.vocab",
-                ),
-                decodingMethod = "modified_beam_search",
-                maxActivePaths = 4,
-                hotwordsFile = hotwordsPath,
-                hotwordsScore = 2.0f,
-            )
-            offlineRecognizer = OfflineRecognizer(config = recognizerConfig)
-
-            val elapsed = System.currentTimeMillis() - startTime
-            Log.i(TAG, "STT: Model loaded in ${elapsed}ms")
+            val recognizerConfig = buildOnlineRecognizerConfig(filesDir)
+            onlineRecognizer = OnlineRecognizer(config = recognizerConfig)
             isModelLoaded = true
 
-            handler.post {
-                onTranscript?.invoke("[Models loaded in ${elapsed}ms]", elapsed)
+            val elapsed = SystemClock.elapsedRealtime() - startTime
+            Log.i(TAG, "Streaming Zipformer + Silero VAD loaded in ${elapsed}ms")
+
+            if (ZephyrusNative.isAudioAllowed() && !isListening) {
+                startListening()
             }
         } catch (e: Exception) {
-            Log.e(TAG, "STT: Model load failed: ${e.message}", e)
-            handler.post {
-                onTranscript?.invoke("[ERROR: Model load failed: ${e.message}]", 0)
-            }
+            Log.e(TAG, "STT model load failed: ${e.message}", e)
+            isModelLoaded = false
+            SentinelController.init(applicationContext)
         }
     }
 
-    /**
-     * Reload deck hotwords at runtime (after the user shares a new deck).
-     *
-     * sherpa-onnx hotwords are baked into the recognizer config, so we rebuild the
-     * OfflineRecognizer with the new hotwords file. This is fast enough for deck changes
-     * and avoids requiring a full app restart.
-     */
+    private fun buildOnlineRecognizerConfig(filesDir: String): OnlineRecognizerConfig {
+        val modelDir = "$filesDir/$STREAM_MODEL_DIR"
+        return OnlineRecognizerConfig(
+            featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
+            modelConfig = OnlineModelConfig(
+                transducer = OnlineTransducerModelConfig(
+                    encoder = "$modelDir/encoder-epoch-99-avg-1.int8.onnx",
+                    decoder = "$modelDir/decoder-epoch-99-avg-1.onnx",
+                    joiner = "$modelDir/joiner-epoch-99-avg-1.int8.onnx",
+                ),
+                tokens = "$modelDir/tokens.txt",
+                numThreads = 2,
+                debug = false,
+                provider = "cpu",
+                modelType = "zipformer",
+            ),
+            endpointConfig = EndpointConfig(
+                rule1 = EndpointRule(false, 1.8f, 0.0f),
+                rule2 = EndpointRule(true, 0.55f, 0.0f),
+                rule3 = EndpointRule(false, 0.0f, 15.0f),
+            ),
+            enableEndpoint = true,
+            decodingMethod = "greedy_search",
+            maxActivePaths = 4,
+        )
+    }
+
     fun reloadHotwords() {
-        if (!isModelLoaded) {
-            Log.w(TAG, "STT: reloadHotwords ignored — models not loaded yet")
-            return
-        }
-        if (isReloadingHotwords) {
-            Log.w(TAG, "STT: reloadHotwords ignored — reload already in progress")
-            return
-        }
-
-        thread(name = "STT-ReloadHotwords") {
+        if (!isModelLoaded || isReloadingHotwords) return
+        thread(name = "Zephyrus-HotwordsReload") {
             isReloadingHotwords = true
-            val wasListening = isListening
             try {
-                Log.i(TAG, "STT: Reloading hotwords (wasListening=$wasListening)...")
-
-                if (wasListening) {
-                    stopListening()
-                }
-
-                val filesDir = application.filesDir.absolutePath
-
-                val deckHotwords = java.io.File(
-                    application.filesDir,
-                    com.zephyrus.controller.deck.DeckManager.DECK_HOTWORDS_FILE
-                )
-                val hotwordsPath = if (deckHotwords.exists()) {
-                    deckHotwords.absolutePath
-                } else {
-                    "$filesDir/hotwords.txt"
-                }
-
-                // Rebuild recognizer with new hotwords. Keep the old recognizer alive until
-                // the new one is successfully created to avoid breaking STT on failure.
-                val oldRecognizer = offlineRecognizer
-
-                val modelDir = "$filesDir/sherpa-onnx-zipformer-en-2023-04-01"
-                val recognizerConfig = OfflineRecognizerConfig(
-                    featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
-                    modelConfig = OfflineModelConfig(
-                        transducer = OfflineTransducerModelConfig(
-                            encoder = "$modelDir/encoder-epoch-99-avg-1.int8.onnx",
-                            decoder = "$modelDir/decoder-epoch-99-avg-1.int8.onnx",
-                            joiner = "$modelDir/joiner-epoch-99-avg-1.int8.onnx",
-                        ),
-                        tokens = "$modelDir/tokens.txt",
-                        numThreads = 2,
-                        debug = false,
-                        provider = "cpu",
-                        modelingUnit = "bpe",
-                        bpeVocab = "$modelDir/bpe.vocab",
-                    ),
-                    decodingMethod = "modified_beam_search",
-                    maxActivePaths = 4,
-                    hotwordsFile = hotwordsPath,
-                    hotwordsScore = 2.0f,
-                )
-                val newRecognizer = OfflineRecognizer(config = recognizerConfig)
-                offlineRecognizer = newRecognizer
-                oldRecognizer?.release()
-
-                Log.i(TAG, "STT: Hotwords reloaded from $hotwordsPath")
-                handler.post {
-                    onTranscript?.invoke("[Hotwords updated]", 0)
-                }
-
-                if (wasListening) {
-                    startListening()
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "STT: Hotwords reload failed: ${e.message}", e)
-                handler.post {
-                    onTranscript?.invoke("[ERROR: Hotwords reload failed: ${e.message}]", 0)
-                }
-                if (wasListening) {
-                    // Best-effort: resume listening using the previous recognizer.
-                    startListening()
-                }
+                // Streaming greedy decoder stays warm; deck hotwords are applied in Rust IntentEngine biasing.
+                Log.i(TAG, "Deck vocabulary synchronized (${DeckManager.currentDeck.size} cards)")
             } finally {
                 isReloadingHotwords = false
             }
         }
     }
 
-    /**
-     * Extract sherpa-onnx model files from APK assets to filesDir (one-time).
-     * Skips extraction if the encoder file already exists on disk.
-     */
     private fun extractModelFiles(context: Context) {
-        val modelSubdir = "sherpa-onnx-zipformer-en-2023-04-01"
-        val encoderFile = java.io.File(context.filesDir, "$modelSubdir/encoder-epoch-99-avg-1.int8.onnx")
-        if (encoderFile.exists()) {
-            Log.i(TAG, "STT: Model files already extracted, skipping")
-            return
-        }
+        val modelOutDir = File(context.filesDir, STREAM_MODEL_DIR)
+        val encoderFile = File(modelOutDir, "encoder-epoch-99-avg-1.int8.onnx")
+        val vadFile = File(context.filesDir, VAD_MODEL_ASSET)
+        if (encoderFile.exists() && vadFile.exists()) return
 
-        Log.i(TAG, "STT: Extracting model files from assets (one-time)...")
-        val extractStart = System.currentTimeMillis()
-
-        // Create model subdirectory
-        java.io.File(context.filesDir, modelSubdir).mkdirs()
-
+        modelOutDir.mkdirs()
         val assetFiles = listOf(
-            "silero_vad.onnx",
+            VAD_MODEL_ASSET,
             "hotwords.txt",
-            "$modelSubdir/encoder-epoch-99-avg-1.int8.onnx",
-            "$modelSubdir/decoder-epoch-99-avg-1.int8.onnx",
-            "$modelSubdir/joiner-epoch-99-avg-1.int8.onnx",
-            "$modelSubdir/tokens.txt",
-            "$modelSubdir/bpe.vocab",
+            "$STREAM_MODEL_DIR/encoder-epoch-99-avg-1.int8.onnx",
+            "$STREAM_MODEL_DIR/decoder-epoch-99-avg-1.onnx",
+            "$STREAM_MODEL_DIR/joiner-epoch-99-avg-1.int8.onnx",
+            "$STREAM_MODEL_DIR/tokens.txt",
         )
-
         for (assetPath in assetFiles) {
-            val outFile = java.io.File(context.filesDir, assetPath)
+            val outFile = File(context.filesDir, assetPath)
+            outFile.parentFile?.mkdirs()
             context.assets.open(assetPath).use { input ->
                 outFile.outputStream().use { output ->
                     input.copyTo(output)
                 }
             }
-            Log.i(TAG, "STT: Extracted $assetPath (${outFile.length() / 1024}KB)")
         }
-
-        val elapsed = System.currentTimeMillis() - extractStart
-        Log.i(TAG, "STT: Model extraction complete in ${elapsed}ms")
     }
 
     fun startListening() {
-        if (isListening) {
-            Log.w(TAG, "STT: Already listening")
-            return
-        }
-        if (!isModelLoaded) {
-            Log.w(TAG, "STT: Models not loaded yet")
-            handler.post {
-                onTranscript?.invoke("[Models still loading...]", 0)
-            }
-            return
-        }
-
+        if (isListening || !isModelLoaded) return
         if (!ZephyrusNative.isAudioAllowed()) {
-            Log.w(TAG, "STT: Blocked by Sentinel/Guardian — Clash Royale or practice mode not eligible")
+            Log.w(TAG, "STT start blocked: session not eligible for audio capture")
             return
         }
         if (ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED
         ) {
-            Log.e(TAG, "STT: RECORD_AUDIO permission not granted")
             return
         }
 
-        val bufferSize = AudioRecord.getMinBufferSize(
+        val minBuf = AudioRecord.getMinBufferSize(
             SAMPLE_RATE,
             AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT
         )
-        Log.i(TAG, "STT: AudioRecord buffer size: $bufferSize bytes (${bufferSize * 1000 / SAMPLE_RATE / 2}ms)")
-
+        val source = MediaRecorder.AudioSource.VOICE_COMMUNICATION
         audioRecord = AudioRecord(
-            MediaRecorder.AudioSource.MIC,
+            source,
             SAMPLE_RATE,
             AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT,
-            bufferSize * 2
+            minBuf * 2
         )
-
         if (audioRecord?.state != AudioRecord.STATE_INITIALIZED) {
-            Log.e(TAG, "STT: AudioRecord init failed, state=${audioRecord?.state}")
+            audioRecord?.release()
+            audioRecord = AudioRecord(
+                MediaRecorder.AudioSource.MIC,
+                SAMPLE_RATE,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+                minBuf * 2
+            )
+        }
+        if (audioRecord?.state != AudioRecord.STATE_INITIALIZED) {
+            Log.e(TAG, "AudioRecord init failed")
             return
         }
 
-        Log.i(TAG, "STT: AudioRecord initialized, sampleRate=$SAMPLE_RATE")
-        audioRecord?.startRecording()
+        val rec = audioRecord!!
+        if (AcousticEchoCanceler.isAvailable()) {
+            aec = AcousticEchoCanceler.create(rec.audioSessionId)?.apply { enabled = true }
+        }
+
+        rec.startRecording()
         isListening = true
         vad?.reset()
 
-        recordingThread = thread(name = "STT-Recording") {
-            processAudio()
+        recordingThread = thread(name = "Zephyrus-AudioLoop") {
+            processStreamingAudio()
         }
-        Log.i(TAG, "STT: Listening started")
+        Log.i(TAG, "Streaming listening started")
     }
 
     fun stopListening() {
         if (!isListening) return
         isListening = false
-        // Wait for recording thread to finish before releasing AudioRecord
+        isVoiceActivityDetected = false
         try {
-            recordingThread?.join(1000) // wait up to 1 second
-        } catch (e: InterruptedException) {
-            Log.w(TAG, "STT: Recording thread join interrupted")
+            recordingThread?.join(800)
+        } catch (_: InterruptedException) {
         }
         recordingThread = null
         try {
+            aec?.release()
+        } catch (_: Exception) {
+        }
+        aec = null
+        try {
             audioRecord?.stop()
             audioRecord?.release()
-        } catch (e: Exception) {
-            Log.w(TAG, "STT: Error releasing AudioRecord: ${e.message}")
+        } catch (_: Exception) {
         }
         audioRecord = null
-        Log.i(TAG, "STT: Listening stopped")
+        Log.i(TAG, "Streaming listening stopped")
     }
 
-    private fun processAudio() {
-        val chunkSize = 512 // samples per chunk
-        val buffer = ShortArray(chunkSize)
+    private fun processStreamingAudio() {
+        val chunkSize = 512
+        val shortBuf = ShortArray(chunkSize)
+        val floatBuf = FloatArray(chunkSize)
+        val recognizer = onlineRecognizer ?: return
+        val stream = recognizer.createStream()
+        var speechOnsetMs = 0L
+        var lastPartial = ""
 
         try {
-            while (isListening) {
-                val ret = audioRecord?.read(buffer, 0, buffer.size) ?: break
-                if (ret <= 0) continue
+            while (isListening && ZephyrusNative.isAudioAllowed()) {
+                val readCount = audioRecord?.read(shortBuf, 0, shortBuf.size) ?: break
+                if (readCount <= 0) continue
 
-                val samples = FloatArray(ret) { buffer[it] / 32768.0f }
-                vad?.acceptWaveform(samples)
+                // Gate microphone frames while ZEPHYRUS TTS is speaking to prevent self-recognition
+                if (EchoSpeechManager.shouldGateMicrophone()) {
+                    isVoiceActivityDetected = false
+                    continue
+                }
 
-                while (vad?.empty() == false && isListening) {
-                    val segment = vad?.front() ?: break
-                    val segmentSamples = segment.samples
+                for (i in 0 until readCount) {
+                    floatBuf[i] = shortBuf[i] / 32768.0f
+                }
 
-                    Log.i(TAG, "STT: VAD detected speech, ${segmentSamples.size} samples (${segmentSamples.size * 1000 / SAMPLE_RATE}ms)")
+                vad?.acceptWaveform(if (readCount == chunkSize) floatBuf else floatBuf.copyOf(readCount))
+                val speechNow = vad?.isSpeechDetected() == true
+                if (speechNow && !isVoiceActivityDetected) {
+                    speechOnsetMs = SystemClock.elapsedRealtime()
+                }
+                isVoiceActivityDetected = speechNow
 
-                    // Pad with 300ms silence before and after (encoder needs silence context)
-                    val padded = FloatArray(SILENCE_PADDING_SAMPLES + segmentSamples.size + SILENCE_PADDING_SAMPLES)
-                    System.arraycopy(segmentSamples, 0, padded, SILENCE_PADDING_SAMPLES, segmentSamples.size)
+                stream.acceptWaveform(if (readCount == chunkSize) floatBuf else floatBuf.copyOf(readCount), SAMPLE_RATE)
+                while (recognizer.isReady(stream)) {
+                    recognizer.decode(stream)
+                }
 
-                    // Run transcription
-                    val transcribeStart = System.currentTimeMillis()
-                    try {
-                        val stream = offlineRecognizer?.createStream() ?: break
-                        stream.acceptWaveform(padded, SAMPLE_RATE)
-                        offlineRecognizer?.decode(stream)
-                        val result = offlineRecognizer?.getResult(stream)
-                        stream.release()
+                val currentText = recognizer.getResult(stream).text.trim().lowercase()
+                if (currentText.isNotEmpty() && currentText != lastPartial) {
+                    lastPartial = currentText
+                    handler.post { onPartialTranscript?.invoke(currentText) }
+                }
 
-                        val text = result?.text?.trim()?.lowercase() ?: ""
-                        val elapsed = System.currentTimeMillis() - transcribeStart
+                if (recognizer.isEndpoint(stream)) {
+                    val endpointMs = SystemClock.elapsedRealtime()
+                    val finalResult = recognizer.getResult(stream).text.trim().lowercase()
+                    recognizer.reset(stream)
+                    lastPartial = ""
+                    isVoiceActivityDetected = false
 
-                        if (text.isNotBlank()) {
-                            Log.i(TAG, "STT: Transcription result: '$text' in ${elapsed}ms")
-                            handler.post {
-                                onTranscript?.invoke(text, elapsed)
-                            }
-                        } else {
-                            Log.w(TAG, "STT: Empty transcription from ${segmentSamples.size}-sample segment (${elapsed}ms)")
+                    if (finalResult.isNotBlank() && !EchoSpeechManager.isSelfEchoTranscript(finalResult)) {
+                        val recogDoneMs = SystemClock.elapsedRealtime()
+                        val latency = (recogDoneMs - endpointMs).coerceAtLeast(1L)
+                        val onset = if (speechOnsetMs > 0L) speechOnsetMs else endpointMs
+                        handler.post {
+                            onRecognitionEvent?.invoke(
+                                SpeechRecognitionEvent(
+                                    text = finalResult,
+                                    onsetMs = onset,
+                                    endpointMs = endpointMs,
+                                    recognitionDoneMs = recogDoneMs,
+                                    isPartial = false
+                                )
+                            )
+                            onTranscript?.invoke(finalResult, latency)
                         }
-                    } catch (e: Exception) {
-                        Log.e(TAG, "STT: Transcription error: ${e.message}", e)
                     }
-
-                    vad?.pop()
+                    speechOnsetMs = 0L
                 }
             }
         } catch (e: Exception) {
-            if (isListening) {
-                Log.e(TAG, "STT: Audio processing error: ${e.message}", e)
-            }
-            // If not listening, this is expected during shutdown
+            if (isListening) Log.e(TAG, "Streaming STT error: ${e.message}", e)
+        } finally {
+            stream.release()
         }
-        Log.i(TAG, "STT: processAudio thread exiting")
     }
 
     private fun createNotificationChannel() {
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Voice Recognition",
+            "ZEPHYRUS Voice Engine",
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "ZEPHYRUS voice command recognition"
+            description = "Game-scoped offline voice recognition"
         }
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(channel)
@@ -435,11 +371,11 @@ class SpeechService : Service() {
 
     private fun buildNotification(): Notification {
         val stopIntent = Intent(SentinelController.ACTION_EMERGENCY_STOP).setPackage(packageName)
-        val stopPending = android.app.PendingIntent.getBroadcast(
+        val stopPending = PendingIntent.getBroadcast(
             this,
             2002,
             stopIntent,
-            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return Notification.Builder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.app_name))
@@ -453,9 +389,12 @@ class SpeechService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         stopListening()
-        offlineRecognizer?.release()
+        onlineRecognizer?.release()
+        onlineRecognizer = null
         vad?.release()
+        vad = null
+        isModelLoaded = false
         instance = null
-        Log.i(TAG, "STT: SpeechService destroyed")
+        Log.i(TAG, "SpeechService destroyed")
     }
 }

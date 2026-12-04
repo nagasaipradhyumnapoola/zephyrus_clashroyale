@@ -7,6 +7,7 @@ import android.util.Log
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.zephyrus.controller.command.CommandRouter
+import com.zephyrus.controller.nativecore.ZephyrusNative
 
 object DeckManager {
 
@@ -47,6 +48,7 @@ object DeckManager {
         if (cardDatabase != null) return
         try {
             val json = assets.open("card-data.json").bufferedReader().use { it.readText() }
+            ZephyrusNative.loadCardDataJson(json)
             val listType = object : TypeToken<List<RawCard>>() {}.type
             val rawCards: List<RawCard> = Gson().fromJson(json, listType)
 
