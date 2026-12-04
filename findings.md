@@ -4,6 +4,7 @@
 - The user recreated `origin` and explicitly requested all local code and downloadable APK releases. Fresh remote inspection found only starter commit `f0f3632` containing a one-line README; no releases or project tags existed.
 - Import preserves both histories through a normal unrelated-history merge, retaining the complete ZEPHYRUS README. The upstream baseline and APK source tag are unchanged; no force-push is used.
 - Both existing APKs passed fresh SHA256 comparison against their audit reports and Android signature verification. Signing keys remain ignored and private. Publication remains an experimental prerelease with the known ASR defect and deferred tests disclosed.
+- Final delivery verification: all 415 tracked GitHub file hashes match the local source tree; all 13 release asset SHA256 digests match their local files, and both APK URLs return HTTP 200 without authentication. Prerelease `v1.0.0-rc.1` is published (`draft=false`). No new runtime acceptance results are implied.
 
 ## Codex Resume Audit (2026-12-04)
 - Located the existing working tree at `D:\Zephyrus`; HEAD and cached origin/main are `7429af8`. The local and origin baseline branches both point to `d627a26`; preserve them.
