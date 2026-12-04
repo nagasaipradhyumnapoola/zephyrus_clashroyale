@@ -26,6 +26,7 @@ pub enum ValidationOutcome {
     Rejected { reason: String, spoken_prompt: String },
 }
 
+#[expect(clippy::too_many_arguments, reason = "Pure validation function taking borrowed references to avoid cloning engine state")]
 pub fn validate_play_step(
     session: &SessionManager,
     cmd_session_id: u64,

@@ -111,6 +111,7 @@ impl VisionPipeline {
         self.state.last_played_cost = Some(cost);
     }
 
+    #[expect(clippy::too_many_arguments, reason = "Simulator state injection mirrors VisionPipeline snapshot fields directly")]
     pub fn apply_simulator_state(
         &mut self,
         session_id: u64,
@@ -170,6 +171,7 @@ impl VisionPipeline {
         };
     }
 
+    #[expect(clippy::too_many_arguments, reason = "Hot-path frame processor taking borrowed slice and geometry by value")]
     pub fn process_frame(
         &mut self,
         session_id: u64,
@@ -371,7 +373,7 @@ impl VisionPipeline {
         let mean = bright_sum / plane as f32;
         if mean > 0.01 {
             let scale = TARGET_BRIGHTNESS / mean;
-            if scale > 1.1 || scale < 0.9 {
+            if !(0.9..=1.1).contains(&scale) {
                 for v in &mut self.chw_buffer {
                     *v = (*v * scale).clamp(0.0, 1.0);
                 }

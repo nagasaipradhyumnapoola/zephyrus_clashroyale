@@ -409,13 +409,8 @@ impl IntentParser {
             };
         }
 
-        // Never guess location for heavy cards (5+ elixir) or ambiguous placements
-        let cost = kb.get_card(&card).map(|c| c.elixir).unwrap_or(4);
-        if cost >= 5 {
-            SinglePlayParse::NeedsLocation { card }
-        } else {
-            SinglePlayParse::NeedsLocation { card }
-        }
+        let _cost = kb.get_card(&card).map(|c| c.elixir).unwrap_or(4);
+        SinglePlayParse::NeedsLocation { card }
     }
 
     pub fn extract_zone(&self, text: &str) -> (Option<String>, String) {
@@ -507,13 +502,13 @@ impl IntentParser {
         for d in deck_cards {
             let d_low = d.to_lowercase();
             let sim = similarity(text, &d_low);
-            if best.as_ref().map_or(true, |b| sim > b.1) {
+            if best.as_ref().is_none_or(|b| sim > b.1) {
                 best = Some((d.clone(), sim));
             }
             for w in &words {
                 if w.len() >= 2 {
                     let ws = similarity(w, &d_low);
-                    if best.as_ref().map_or(true, |b| ws > b.1) {
+                    if best.as_ref().is_none_or(|b| ws > b.1) {
                         best = Some((d.clone(), ws));
                     }
                 }
@@ -521,14 +516,14 @@ impl IntentParser {
         }
         for (alias, canon) in &self.alias_map {
             let sim = similarity(text, alias);
-            if best.as_ref().map_or(true, |b| sim > b.1) {
+            if best.as_ref().is_none_or(|b| sim > b.1) {
                 let resolved = resolve_deck_variant(canon, deck_cards).unwrap_or_else(|| canon.clone());
                 best = Some((resolved, sim * 0.95));
             }
             for w in &words {
                 if w.len() >= 2 {
                     let ws = similarity(w, alias);
-                    if best.as_ref().map_or(true, |b| ws > b.1) {
+                    if best.as_ref().is_none_or(|b| ws > b.1) {
                         let resolved = resolve_deck_variant(canon, deck_cards).unwrap_or_else(|| canon.clone());
                         best = Some((resolved, ws * 0.95));
                     }

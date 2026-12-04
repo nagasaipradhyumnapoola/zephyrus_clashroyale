@@ -9,8 +9,9 @@
 - **Phase 5 (`5ea8ff4`)**: Exported INT8 `card_classifier.onnx` (`1,629,630` B, `32/32` parity), deleted `card_classifier.ptl`, implemented `c_shim/ort_bridge.c` + Rust `vision`, `elixir`, `spatial`, `delta`, `game_state`.
 
 ## Session: 2026-12-04 (Skill Environment + Phases 6–10)
-- **Current Phase:** Phase 6 — Skill Environment, Command Orchestration, Simulator & Outcome Verification
+- **Current Phase:** Phase 7 — Production Compose UI (8 Screens) & Floating HUD
 - **Actions Taken:**
   - Shallow-cloned and audited all 10 requested upstream skill repositories (licenses, commit SHAs, scripts).
   - Installed 47 verified upstream skills into `D:\Zephyrus\.agents\skills\`, resolved Windows symlink stubs in `native-android-test-visually`, updated `android*` skill CLI paths, and verified `python .agents/skills/android/scripts/android device list --json`.
   - Created persistent planning files: `task_plan.md`, `findings.md`, `progress.md`, `DECISIONS.md`, `BUGS.md`.
+  - Resolved `BUG-001` & `BUG-002`: expanded `zephyrus-core` deterministic tests (`15/15` passing in `cargo test`) and resolved all 12 `cargo clippy --all-targets -- -D warnings` diagnostics.

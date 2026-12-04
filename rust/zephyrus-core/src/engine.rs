@@ -748,7 +748,7 @@ mod tests {
         assert!(res.dispatched_plan.is_some());
         assert_eq!(res.dispatched_plan.unwrap().card, "Valkyrie");
         assert_eq!(engine.simulator.play_log.len(), 1);
-        assert_eq!(engine.simulator.pending_or_queued_count(&engine.scheduler), 1);
+        assert_eq!(engine.scheduler.pending_list().len(), 1);
 
         // 1 second later -> ~3.35 elixir -> Fireball (4) still waits
         let mid = engine.tick_queue(2000);
@@ -786,11 +786,157 @@ mod tests {
         engine.on_foreground_package("com.android.launcher", 400);
         assert_eq!(engine.scheduler.pending_list().len(), 0);
     }
-}
 
-impl PracticeSimulator {
-    #[cfg(test)]
-    fn pending_or_queued_count(&self, sched: &CommandScheduler) -> usize {
-        sched.pending_list().len()
+    #[test]
+    fn rejects_stale_observations_unreliable_elixir_and_invalid_placements() {
+        let mut engine = ZephyrusEngine::new(100);
+        engine.set_permissions(full_perms(), 110);
+        engine.set_master_toggle(true, 120);
+        engine.on_foreground_package(CLASH_ROYALE_PACKAGE, 200);
+
+        let deck = vec!["Knight".into(), "Fireball".into(), "Valkyrie".into(), "Giant".into()];
+        // Inject valid state at t = 1000
+        let sid = engine.session.current_session_id();
+        engine.vision.apply_simulator_state(
+            sid,
+            [Some("Knight".into()), Some("Fireball".into()), Some("Valkyrie".into()), Some("Giant".into())],
+            Some("Archers".into()),
+            6.0,
+            BattlePhase::Normal1x,
+            1000,
+            &engine.knowledge,
+        );
+
+        // 1. Invalid troop placement on enemy king tower is rejected cleanly
+        let bad_zone = engine.handle_spoken_transcript("Play Knight on his king", &deck, 950, 990, 15, 1050);
+        assert!(bad_zone.dispatched_plan.is_none());
+        assert!(bad_zone.ui_status.to_lowercase().contains("spell") || bad_zone.ui_status.to_lowercase().contains("cannot"));
+
+        // 2. Stale observation (> 1200ms old) is rejected instead of executing blindly
+        let stale = engine.handle_spoken_transcript("Play Knight on the left", &deck, 2300, 2400, 15, 2500);
+        assert!(stale.dispatched_plan.is_none());
+        assert!(stale.ui_status.contains("stale") || stale.ui_status.contains("unavailable"));
+
+        // 3. Unreliable / occluded elixir rejects live execution
+        engine.vision.apply_simulator_state(
+            sid,
+            [Some("Knight".into()), Some("Fireball".into()), Some("Valkyrie".into()), Some("Giant".into())],
+            Some("Archers".into()),
+            6.0,
+            BattlePhase::Normal1x,
+            3000,
+            &engine.knowledge,
+        );
+        // Simulate occluded strip at t = 3050 (white flash)
+        let white_frame = vec![0xFFFFFFFFu32; 1080 * 2340];
+        let _ = engine.vision.process_frame(
+            sid,
+            &white_frame,
+            ScreenGeometry::default(),
+            &deck,
+            BattlePhase::Normal1x,
+            3050,
+            &engine.knowledge,
+        );
+        let occluded = engine.handle_spoken_transcript("Play Knight on the left", &deck, 3020, 3060, 15, 3080);
+        assert!(occluded.dispatched_plan.is_none());
+    }
+
+    #[test]
+    fn live_verification_confirms_hand_cycle_and_times_out_without_blind_retry() {
+        let mut engine = ZephyrusEngine::new(100);
+        engine.set_permissions(full_perms(), 110);
+        engine.set_master_toggle(true, 120);
+        engine.on_foreground_package(CLASH_ROYALE_PACKAGE, 200);
+
+        let deck = vec!["Knight".into(), "Fireball".into(), "Valkyrie".into(), "Giant".into()];
+        let sid = engine.session.current_session_id();
+        engine.vision.apply_simulator_state(
+            sid,
+            [Some("Knight".into()), Some("Fireball".into()), Some("Valkyrie".into()), Some("Giant".into())],
+            Some("Archers".into()),
+            7.0,
+            BattlePhase::Normal1x,
+            1000,
+            &engine.knowledge,
+        );
+
+        // Dispatch live gesture
+        let res = engine.handle_spoken_transcript("Play Knight on the left", &deck, 900, 980, 20, 1020);
+        let cmd_id = res.dispatched_command_id.expect("should dispatch live plan");
+        assert!(res.dispatched_plan.is_some());
+        assert!(!res.use_simulator);
+
+        // Report gesture finished at t=1150
+        let ack = engine.report_gesture_result(cmd_id, true, 1150).unwrap();
+        assert_eq!(ack.status, ActionStatus::Executing);
+
+        // Still waiting before visual change
+        let wait_tick = engine.tick_queue(1300);
+        assert!(wait_tick.verified_update.is_none());
+
+        // Hand slot 0 cycles to Archers and elixir drops from 7 -> 4 at t=1400 -> VERIFIED
+        engine.vision.apply_simulator_state(
+            sid,
+            [Some("Archers".into()), Some("Fireball".into()), Some("Valkyrie".into()), Some("Giant".into())],
+            Some("Arrows".into()),
+            4.0,
+            BattlePhase::Normal1x,
+            1400,
+            &engine.knowledge,
+        );
+        let verified_tick = engine.tick_queue(1450);
+        let upd = verified_tick.verified_update.expect("should verify outcome");
+        assert_eq!(upd.status, ActionStatus::Verified);
+
+        // Second command whose visual state never changes must fail after VERIFY_TIMEOUT_MS (no blind retry)
+        let res2 = engine.handle_spoken_transcript("Play Fireball on the right", &deck, 1500, 1550, 20, 1600);
+        let cmd2 = res2.dispatched_command_id.expect("should dispatch second plan");
+        let _ = engine.report_gesture_result(cmd2, true, 1700);
+        let timeout_tick = engine.tick_queue(3400); // > 1600ms after completed_at_ms=1700
+        let failed = timeout_tick.verified_update.expect("should time out to Failed");
+        assert_eq!(failed.status, ActionStatus::Failed);
+        assert!(engine.scheduler.active().is_none());
+    }
+
+    #[test]
+    fn duplicate_overflow_ttl_expiry_and_gesture_cancellation() {
+        let mut engine = ZephyrusEngine::new(100);
+        engine.set_permissions(full_perms(), 110);
+        engine.set_master_toggle(true, 120);
+        engine.on_foreground_package(CLASH_ROYALE_PACKAGE, 200);
+
+        let deck = vec!["Knight".into(), "Fireball".into(), "Valkyrie".into(), "Giant".into()];
+        engine.start_simulator(&deck, 1.0, BattlePhase::Normal1x, 500);
+
+        // Fill bounded queue (MAX_QUEUE_LEN = 6) while elixir is insufficient
+        for i in 0..6 {
+            let r = engine.handle_spoken_transcript("Play Giant on the left", &deck, 500 + i, 505 + i, 5, 510 + i);
+            assert!(r.dispatched_plan.is_none());
+        }
+        let overflow = engine.handle_spoken_transcript("Play Giant on the left", &deck, 520, 525, 5, 530);
+        assert!(overflow.ui_status.contains("full"));
+
+        // After COMMAND_TTL_MS (12_000ms), stale queued commands expire cleanly
+        let _ = engine.tick_queue(13_000);
+        assert_eq!(engine.scheduler.pending_list().len(), 0);
+
+        // Gesture cancelled externally (user touched screen)
+        engine.stop_simulator();
+        let sid = engine.session.current_session_id();
+        engine.vision.apply_simulator_state(
+            sid,
+            [Some("Knight".into()), Some("Fireball".into()), Some("Valkyrie".into()), Some("Giant".into())],
+            Some("Archers".into()),
+            8.0,
+            BattlePhase::Normal1x,
+            14_000,
+            &engine.knowledge,
+        );
+        let live = engine.handle_spoken_transcript("Play Knight on the left", &deck, 13_950, 14_000, 10, 14_010);
+        let id = live.dispatched_command_id.unwrap();
+        let cancelled = engine.report_gesture_result(id, false, 14_100).unwrap();
+        assert_eq!(cancelled.status, ActionStatus::Failed);
+        assert!(cancelled.status_reason.contains("cancelled"));
     }
 }

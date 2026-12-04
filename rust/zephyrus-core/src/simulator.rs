@@ -127,6 +127,7 @@ impl PracticeSimulator {
         )
     }
 
+    #[expect(clippy::too_many_arguments, reason = "Explicit simulator play parameters avoid extra heap allocations across JNI/engine boundary")]
     pub fn execute_play(
         &mut self,
         slot_index: usize,

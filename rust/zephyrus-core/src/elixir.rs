@@ -109,7 +109,7 @@ impl ElixirEstimator {
         let mut white_flash_pixels = 0usize;
         let mut total_sampled = 0usize;
 
-        for pip in 0..10usize {
+        for (pip, ratio_slot) in pip_ratios.iter_mut().enumerate() {
             let px_start = x0 as usize + (pip * bar_w) / 10;
             let px_end = x0 as usize + ((pip + 1) * bar_w) / 10;
             let mut magenta_hits = 0usize;
@@ -140,9 +140,9 @@ impl ElixirEstimator {
                 // If pip has mostly dark + magenta, ratio reflects fill; if unoccluded bar matches CR palette
                 let valid = magenta_hits + dark_hits;
                 if valid * 3 >= samples {
-                    pip_ratios[pip] = magenta_hits as f32 / samples as f32;
+                    *ratio_slot = magenta_hits as f32 / samples as f32;
                 } else {
-                    pip_ratios[pip] = -1.0; // Occluded / non-elixir UI pixel
+                    *ratio_slot = -1.0; // Occluded / non-elixir UI pixel
                 }
             }
         }

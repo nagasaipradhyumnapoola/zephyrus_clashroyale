@@ -66,11 +66,11 @@ impl DeltaVisionTracker {
         }
 
         let mut to_classify = Vec::with_capacity(5);
-        for idx in 0..5 {
-            let changed = sigs[idx] != self.slot_hashes[idx];
+        for (idx, &sig) in sigs.iter().enumerate() {
+            let changed = sig != self.slot_hashes[idx];
             let stale = now_ms.saturating_sub(self.slot_last_classified_ms[idx]) >= max_freshness_ms;
             if changed || stale || self.slot_last_classified_ms[idx] == 0 {
-                self.slot_hashes[idx] = sigs[idx];
+                self.slot_hashes[idx] = sig;
                 self.slot_last_classified_ms[idx] = now_ms;
                 to_classify.push(idx);
             }

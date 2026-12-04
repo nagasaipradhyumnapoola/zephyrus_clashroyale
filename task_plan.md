@@ -4,10 +4,10 @@
 Establish a verified project-specific agent skill environment and complete Phases 6–10 of ZEPHYRUS (`com.zephyrus.controller`), delivering an offline, game-scoped, Rust-accelerated Android voice-to-action controller with full Compose UI, <80 MB ARM64 release APK, emulator verification, and complete documentation.
 
 ## Next Step
-Complete Phase 6 (`scheduler.rs`, `validator.rs`, `verify.rs`, `simulator.rs` integration, `ZephyrusNative.kt`, `CommandRouter.kt`, `OverlayManager.kt`, deterministic Rust + Kotlin tests, commit & push) after finalizing `AGENTS.md`, `SKILLS.md`, and the 20 `zephyrus-*` skills.
+Polish Phase 7 Jetpack Compose UI (`collectAsStateWithLifecycle`, UTF-8 encoding fixes, TalkBack/touch-target polish, `DeckScreen` compatibility check, HUD accessibility), build `:app:assembleDebug`, boot `lens-test` emulator, capture & inspect real screenshots of all screens, and commit/push Phase 7.
 
 ## Current Phase
-Phase 6
+Phase 7
 
 ## Phases
 
@@ -49,17 +49,17 @@ Phase 6
 - **Status:** complete
 
 ### Phase 6: Skill Environment, Command Orchestration, Simulator & Outcome Verification
-- [ ] Audit & install verified upstream skills into `.agents/skills/`, create 20 `zephyrus-*` skills, `AGENTS.md`, `SKILLS.md`, and Planning-with-Files docs
-- [ ] Wire `validator.rs`, `scheduler.rs`, `verify.rs`, `simulator.rs` into `engine.rs` and `jni_bridge.rs`
-- [ ] Connect `ZephyrusNative.kt`, `CommandRouter.kt`, `HandDetector.kt`, and `OverlayManager.kt` end-to-end with verified status & latency reporting
-- [ ] Add comprehensive Rust unit tests (valid play, sequential, insufficient elixir, stale observation, cancel, session switch, duplicate, simulator) and verify `:app:assembleDebug`
-- **Status:** in_progress
+- [x] Audit & install verified upstream skills into `.agents/skills/`, create 20 `zephyrus-*` skills, `AGENTS.md`, `SKILLS.md`, and Planning-with-Files docs
+- [x] Wire `validator.rs`, `scheduler.rs`, `verify.rs`, `simulator.rs` into `engine.rs` and `jni_bridge.rs`
+- [x] Connect `ZephyrusNative.kt`, `CommandRouter.kt`, `HandDetector.kt`, and `OverlayManager.kt` end-to-end with verified status & latency reporting
+- [x] Add comprehensive Rust unit tests (valid play, sequential, insufficient elixir, stale observation, cancel, session switch, duplicate, simulator) and verify `:app:assembleDebug`
+- **Status:** complete
 
 ### Phase 7: Production Compose UI (8 Screens) & Floating HUD
-- [ ] Implement full Jetpack Compose UI (Home, Setup, Voice, Deck, Simulator, Performance, Settings, Developer Diagnostics) with Material 3 + ZEPHYRUS tokens
-- [ ] Upgrade `OverlayManager` compact & expanded HUD with live elixir, confidence, command status, verified outcome, measured latency, mute & emergency stop
+- [ ] Implement & polish full Jetpack Compose UI (Home, Setup, Practice, Voice, Deck, Performance, Settings, Developer Diagnostics) with Material 3 + ZEPHYRUS tokens (`collectAsStateWithLifecycle`, 48dp targets, TalkBack semantics)
+- [ ] Polish `OverlayManager` compact & expanded HUD with live elixir, confidence, command status, verified outcome, measured latency, mute & emergency stop
 - [ ] Build, install on Android emulator (`lens-test`), capture screenshots of every screen, inspect visually, and fix defects
-- **Status:** pending
+- **Status:** in_progress
 
 ### Phase 8: APK Size (<80 MB) & Runtime Performance Optimization
 - [ ] Configure ABI splits (`arm64-v8a`), R8 full mode/shrinking (`r8-analyzer`), symbol stripping, Rust release `opt-level = "z"` + LTO
