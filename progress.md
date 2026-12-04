@@ -1,5 +1,10 @@
 # Progress Log
 
+## Repository restoration (2026-12-04)
+- User explicitly authorized pushing the complete existing project and publishing APK downloads to the recreated origin.
+- Preserved the remote starter commit while restoring local project history. APKs were freshly checked against recorded SHA256 values and passed signature verification; source and runtime archive inventories are being refreshed for publication.
+- This is delivery of the existing experimental candidate. No new runtime tests or fixes are claimed; speech-prefix truncation and remaining device/end-to-end acceptance tests remain open.
+
 ## Codex continuation — 2026-12-04
 - Latest user steering: prioritize building/signing/publishing the APK prerelease now; defer the remaining end-to-end tests. Keep known failures and incomplete verification visible.
 - User confirmed the immediate milestone: finish the local APK and simulator tests first; live-match test remains deferred.
