@@ -3,6 +3,7 @@ package com.zephyrus.controller.capture
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -21,6 +22,7 @@ import android.util.DisplayMetrics
 import android.util.Log
 import android.view.WindowManager
 import com.zephyrus.controller.R
+import com.zephyrus.controller.lifecycle.SentinelController
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
@@ -59,6 +61,8 @@ class ScreenCaptureService : Service() {
     private var screenWidth = 0
     private var screenHeight = 0
     private var screenDensity = 0
+
+    fun isProjectionActive(): Boolean = mediaProjection != null && virtualDisplay != null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -106,11 +110,14 @@ class ScreenCaptureService : Service() {
             override fun onStop() {
                 Log.i(TAG, "MediaProjection stopped by system")
                 clearFrames()
+                mediaProjection = null
+                SentinelController.refreshPermissions(applicationContext)
                 stopSelf()
             }
         }, Handler(Looper.getMainLooper()))
 
         startCapture()
+        SentinelController.refreshPermissions(applicationContext)
         return START_NOT_STICKY
     }
 
@@ -183,10 +190,24 @@ class ScreenCaptureService : Service() {
     }
 
     private fun buildNotification(): Notification {
+        val stopIntent = Intent(SentinelController.ACTION_EMERGENCY_STOP).setPackage(packageName)
+        val stopPending = PendingIntent.getBroadcast(
+            this,
+            2001,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         return Notification.Builder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.app_name))
             .setContentText("Game-scoped vision active")
             .setSmallIcon(R.drawable.ic_zephyrus_notification)
+            .addAction(
+                Notification.Action.Builder(
+                    null,
+                    "Emergency Stop",
+                    stopPending
+                ).build()
+            )
             .setOngoing(true)
             .build()
     }
@@ -194,10 +215,14 @@ class ScreenCaptureService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         virtualDisplay?.release()
+        virtualDisplay = null
         imageReader?.close()
+        imageReader = null
         mediaProjection?.stop()
+        mediaProjection = null
         clearFrames()
         instance = null
+        SentinelController.refreshPermissions(applicationContext)
         Log.i(TAG, "ScreenCaptureService destroyed")
     }
 }

@@ -121,6 +121,116 @@ pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_na
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_nativeOnScreenLock(
+    mut env: JNIEnv,
+    _class: JClass,
+    locked: jboolean,
+    now_ms: jlong,
+) -> jstring {
+    let json = with_engine(now_ms.max(0) as u64, |engine| {
+        let snap = engine.session.on_screen_lock(locked == JNI_TRUE, now_ms.max(0) as u64);
+        serde_json::to_string(&snap).unwrap_or_else(|_| "{}".to_string())
+    });
+    to_jstring(&mut env, &json)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_nativeSetManualPause(
+    mut env: JNIEnv,
+    _class: JClass,
+    paused: jboolean,
+    now_ms: jlong,
+) -> jstring {
+    let json = with_engine(now_ms.max(0) as u64, |engine| {
+        let snap = engine.session.set_manual_pause(paused == JNI_TRUE, now_ms.max(0) as u64);
+        serde_json::to_string(&snap).unwrap_or_else(|_| "{}".to_string())
+    });
+    to_jstring(&mut env, &json)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_nativeSetPracticeMode(
+    mut env: JNIEnv,
+    _class: JClass,
+    enabled: jboolean,
+    now_ms: jlong,
+) -> jstring {
+    let json = with_engine(now_ms.max(0) as u64, |engine| {
+        let snap = engine.session.set_practice_mode(enabled == JNI_TRUE, now_ms.max(0) as u64);
+        serde_json::to_string(&snap).unwrap_or_else(|_| "{}".to_string())
+    });
+    to_jstring(&mut env, &json)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_nativeSetBattleActive(
+    mut env: JNIEnv,
+    _class: JClass,
+    active: jboolean,
+    now_ms: jlong,
+) -> jstring {
+    let json = with_engine(now_ms.max(0) as u64, |engine| {
+        let snap = engine.session.set_battle_active(active == JNI_TRUE, now_ms.max(0) as u64);
+        serde_json::to_string(&snap).unwrap_or_else(|_| "{}".to_string())
+    });
+    to_jstring(&mut env, &json)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_nativeReportSubsystemError(
+    mut env: JNIEnv,
+    _class: JClass,
+    detail: JString,
+    now_ms: jlong,
+) -> jstring {
+    let msg = read_jstring(&mut env, detail);
+    let json = with_engine(now_ms.max(0) as u64, |engine| {
+        let snap = engine.session.report_subsystem_error(&msg, now_ms.max(0) as u64);
+        serde_json::to_string(&snap).unwrap_or_else(|_| "{}".to_string())
+    });
+    to_jstring(&mut env, &json)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_nativeClearError(
+    mut env: JNIEnv,
+    _class: JClass,
+    now_ms: jlong,
+) -> jstring {
+    let json = with_engine(now_ms.max(0) as u64, |engine| {
+        let snap = engine.session.clear_error(now_ms.max(0) as u64);
+        serde_json::to_string(&snap).unwrap_or_else(|_| "{}".to_string())
+    });
+    to_jstring(&mut env, &json)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_nativeCurrentSessionId(
+    _env: JNIEnv,
+    _class: JClass,
+) -> jlong {
+    with_engine(0, |engine| engine.session.current_session_id() as jlong)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_nativeIsSessionEligible(
+    _env: JNIEnv,
+    _class: JClass,
+    session_id: jlong,
+) -> jboolean {
+    let ok = if session_id <= 0 {
+        false
+    } else {
+        with_engine(0, |engine| engine.session.is_session_eligible(session_id as u64))
+    };
+    if ok {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_zephyrus_controller_nativecore_ZephyrusNative_nativeGetHealthJson(
     mut env: JNIEnv,
     _class: JClass,

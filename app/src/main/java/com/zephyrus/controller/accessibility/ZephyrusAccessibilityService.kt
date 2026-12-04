@@ -7,6 +7,8 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
+import com.zephyrus.controller.data.GestureMode
+import com.zephyrus.controller.lifecycle.SentinelController
 
 class ZephyrusAccessibilityService : AccessibilityService() {
 
@@ -30,6 +32,8 @@ class ZephyrusAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        SentinelController.init(applicationContext)
+        SentinelController.refreshPermissions(applicationContext)
         Log.i(TAG, "ZephyrusAccessibilityService connected")
     }
 
@@ -83,13 +87,50 @@ class ZephyrusAccessibilityService : AccessibilityService() {
         return dispatchGesture(gesture, callback, null)
     }
 
+    fun safeDrag(
+        fromX: Float,
+        fromY: Float,
+        toX: Float,
+        toY: Float,
+        durationMs: Long = 180L,
+        callback: GestureResultCallback? = null
+    ): Boolean {
+        if (isTouchActive) {
+            Log.w(TAG, "Touch active — skipping drag")
+            return false
+        }
+        val path = Path().apply {
+            moveTo(fromX, fromY)
+            lineTo(toX, toY)
+        }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, durationMs))
+            .build()
+        return dispatchGesture(gesture, callback, null)
+    }
+
     fun playCard(
         slotX: Float,
         slotY: Float,
         zoneX: Float,
         zoneY: Float,
+        gestureMode: GestureMode = GestureMode.TAP_TAP,
         onFinished: ((Boolean) -> Unit)? = null
     ) {
+        if (gestureMode == GestureMode.DRAG_DROP) {
+            val ok = safeDrag(slotX, slotY, zoneX, zoneY, 180L, object : GestureResultCallback() {
+                override fun onCompleted(gestureDescription: GestureDescription?) {
+                    onFinished?.invoke(true)
+                }
+
+                override fun onCancelled(gestureDescription: GestureDescription?) {
+                    onFinished?.invoke(false)
+                }
+            })
+            if (!ok) onFinished?.invoke(false)
+            return
+        }
+
         val tapOk = safeTap(slotX, slotY, object : GestureResultCallback() {
             override fun onCompleted(gestureDescription: GestureDescription?) {
                 handler.postDelayed({

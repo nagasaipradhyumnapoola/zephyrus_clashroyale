@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,7 +28,8 @@ import com.zephyrus.controller.ui.theme.ZephyrusTypography
  */
 @Composable
 fun ZephyrusPhase1Screen(activity: MainActivity) {
-    val masterOn by activity.masterEnabled
+    val snapshot by activity.lifecycleSnapshot.collectAsState()
+    val masterOn = snapshot.masterEnabled
     val overlayOk by activity.overlayGranted
     val accessibilityOk by activity.accessibilityEnabled
     val micOk by activity.micGranted
@@ -81,19 +83,19 @@ fun ZephyrusPhase1Screen(activity: MainActivity) {
         ) {
             Column {
                 Text(
-                    text = if (masterOn) "ARMED — STANDBY" else "DISABLED",
+                    text = snapshot.state.name,
                     style = ZephyrusTypography.Title,
                     color = if (masterOn) ZephyrusColors.Accent else ZephyrusColors.TextSecondary
                 )
                 Text(
-                    text = if (crInstalled) "Clash Royale detected" else "Clash Royale not installed",
+                    text = if (crInstalled) snapshot.reason else "Clash Royale (com.supercell.clashroyale) not installed",
                     style = ZephyrusTypography.Caption,
                     color = ZephyrusColors.TextMuted
                 )
             }
             Switch(
                 checked = masterOn,
-                onCheckedChange = { activity.masterEnabled.value = it }
+                onCheckedChange = { activity.toggleMaster(it) }
             )
         }
 

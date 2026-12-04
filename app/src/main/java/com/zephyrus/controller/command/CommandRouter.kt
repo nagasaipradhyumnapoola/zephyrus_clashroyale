@@ -136,6 +136,11 @@ object CommandRouter {
         commandQueue.clear()
     }
 
+    fun invalidateSession() {
+        commandQueue.clear()
+        isBusy = false
+    }
+
     fun getQueueDisplay(): String =
         commandQueue.joinToString("\n") { "${it.card} -> ${it.zone}" }
 }

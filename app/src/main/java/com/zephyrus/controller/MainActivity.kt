@@ -24,6 +24,7 @@ import com.zephyrus.controller.capture.ScreenCaptureService
 import com.zephyrus.controller.deck.DeckManager
 import com.zephyrus.controller.detection.CardClassifier
 import com.zephyrus.controller.detection.HandDetector
+import com.zephyrus.controller.lifecycle.SentinelController
 import com.zephyrus.controller.nativecore.ZephyrusNative
 import com.zephyrus.controller.overlay.OverlayManager
 import com.zephyrus.controller.speech.SpeechService
@@ -37,7 +38,10 @@ class MainActivity : ComponentActivity() {
         private const val TAG = "Zephyrus"
         private const val REQUEST_PERMISSIONS = 100
         const val CLASH_ROYALE_PACKAGE = "com.supercell.clashroyale"
+        const val EXTRA_REQUEST_PROJECTION = "extra_request_projection"
     }
+
+    val lifecycleSnapshot get() = SentinelController.snapshot
 
     val masterEnabled = mutableStateOf(false)
     val overlayGranted = mutableStateOf(false)
@@ -60,7 +64,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
-        ZephyrusNative.initEngine()
+        SentinelController.init(this)
         rustCoreVersion.value = ZephyrusNative.safeVersion()
         Coordinates.init(this)
         DeckManager.loadCardDatabase(assets)
@@ -93,6 +97,11 @@ class MainActivity : ComponentActivity() {
 
         handleDeckIntent(intent)
         refreshPermissionStates()
+        SentinelController.onForegroundPackageChanged(packageName)
+
+        if (intent?.getBooleanExtra(EXTRA_REQUEST_PROJECTION, false) == true) {
+            startScreenCapture()
+        }
 
         setContent {
             ZephyrusTheme {
@@ -105,31 +114,29 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleDeckIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_REQUEST_PROJECTION, false)) {
+            startScreenCapture()
+        }
     }
 
     override fun onResume() {
         super.onResume()
         refreshPermissionStates()
+        SentinelController.onForegroundPackageChanged(packageName)
     }
 
     fun refreshPermissionStates() {
-        overlayGranted.value = Settings.canDrawOverlays(this)
-        accessibilityEnabled.value = isAccessibilityServiceEnabled()
-        micGranted.value = ContextCompat.checkSelfPermission(
-            this, Manifest.permission.RECORD_AUDIO
-        ) == PackageManager.PERMISSION_GRANTED
-        notificationGranted.value = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ContextCompat.checkSelfPermission(
-                this, Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-        } else {
-            true
-        }
-        captureRunning.value = ScreenCaptureService.instance != null
+        val perms = SentinelController.refreshPermissions(this)
+        overlayGranted.value = perms.overlay
+        accessibilityEnabled.value = perms.accessibility
+        micGranted.value = perms.microphone
+        notificationGranted.value = perms.notifications
+        captureRunning.value = perms.projectionConsent
         val svc = SpeechService.instance
         speechReady.value = svc?.isReady() == true
         speechLoading.value = svc != null && !speechReady.value
         clashRoyaleInstalled.value = isClashRoyaleInstalled()
+        masterEnabled.value = SentinelController.snapshot.value.masterEnabled
     }
 
     private fun isClashRoyaleInstalled(): Boolean {
@@ -139,6 +146,11 @@ class MainActivity : ComponentActivity() {
         } catch (_: PackageManager.NameNotFoundException) {
             false
         }
+    }
+
+    fun toggleMaster(enabled: Boolean) {
+        SentinelController.setMasterToggle(enabled)
+        masterEnabled.value = SentinelController.snapshot.value.masterEnabled
     }
 
     fun openClashRoyale() {

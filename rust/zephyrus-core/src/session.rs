@@ -391,4 +391,36 @@ mod tests {
         assert_eq!(locked.state, LifecycleState::Paused);
         assert!(!mgr.is_audio_capture_allowed());
     }
+
+    #[test]
+    fn revoking_permission_during_match_suspends_immediately() {
+        let mut mgr = SessionManager::new(100);
+        mgr.set_permissions(full_perms(), 110);
+        mgr.set_master_toggle(true, 120);
+        mgr.on_foreground_package(CLASH_ROYALE_PACKAGE, 200);
+        let battle = mgr.set_battle_active(true, 210);
+        assert_eq!(battle.state, LifecycleState::BattleActive);
+        assert!(mgr.is_audio_capture_allowed());
+
+        let mut revoked = full_perms();
+        revoked.microphone = false;
+        let after = mgr.set_permissions(revoked, 260);
+        assert_eq!(after.state, LifecycleState::NeedsPermission);
+        assert!(!mgr.is_audio_capture_allowed());
+    }
+
+    #[test]
+    fn practice_mode_requires_zephyrus_foreground() {
+        let mut mgr = SessionManager::new(100);
+        mgr.set_permissions(full_perms(), 110);
+        mgr.on_foreground_package(ZEPHYRUS_PACKAGE, 120);
+        let practice = mgr.set_practice_mode(true, 130);
+        assert_eq!(practice.state, LifecycleState::BattleActive);
+        assert!(mgr.is_audio_capture_allowed());
+
+        // Switching to unrelated app immediately exits practice mode & suspends audio
+        let left = mgr.on_foreground_package("com.android.chrome", 200);
+        assert_eq!(left.state, LifecycleState::Disabled);
+        assert!(!mgr.is_audio_capture_allowed());
+    }
 }

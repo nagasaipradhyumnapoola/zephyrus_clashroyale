@@ -17,6 +17,9 @@ import android.os.Looper
 import android.util.Log
 import androidx.core.app.ActivityCompat
 import com.k2fsa.sherpa.onnx.*
+import com.zephyrus.controller.R
+import com.zephyrus.controller.lifecycle.SentinelController
+import com.zephyrus.controller.nativecore.ZephyrusNative
 import kotlin.concurrent.thread
 
 class SpeechService : Service() {
@@ -298,6 +301,10 @@ class SpeechService : Service() {
             return
         }
 
+        if (!ZephyrusNative.isAudioAllowed()) {
+            Log.w(TAG, "STT: Blocked by Sentinel/Guardian — Clash Royale or practice mode not eligible")
+            return
+        }
         if (ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED
         ) {
@@ -427,10 +434,18 @@ class SpeechService : Service() {
     }
 
     private fun buildNotification(): Notification {
+        val stopIntent = Intent(SentinelController.ACTION_EMERGENCY_STOP).setPackage(packageName)
+        val stopPending = android.app.PendingIntent.getBroadcast(
+            this,
+            2002,
+            stopIntent,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+        )
         return Notification.Builder(this, CHANNEL_ID)
-            .setContentTitle("ZEPHYRUS")
-            .setContentText("Voice recognition active")
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle(getString(R.string.app_name))
+            .setContentText("Game-scoped offline voice active")
+            .setSmallIcon(R.drawable.ic_zephyrus_notification)
+            .addAction(Notification.Action.Builder(null, "Emergency Stop", stopPending).build())
             .setOngoing(true)
             .build()
     }
