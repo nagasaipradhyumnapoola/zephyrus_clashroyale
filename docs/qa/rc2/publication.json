@@ -1,0 +1,132 @@
+{
+  "verified_at_utc": "2026-12-05T00:27:36.337830+00:00",
+  "release_url": "https://github.com/nagasaipradhyumnapoola/zephyrus_clashroyale/releases/tag/v1.0.0-rc.2",
+  "tag": "v1.0.0-rc.2",
+  "draft": false,
+  "prerelease": true,
+  "source_commit": "80bb0b0053a504a1eafe7debb2b34e4e6115aad6",
+  "asset_count": 20,
+  "all_uploaded_sizes_and_sha256_digests_match_local": true,
+  "assets": [
+    {
+      "file": "APK_AUDIT-arm64-v8a.json",
+      "bytes": 2811,
+      "sha256": "d46deea8fee6e8c6098ebd989cad4dcbcc7b03744ec5953354e3f9451c1c4e00",
+      "url": "https://github.com/nagasaipradhyumnapoola/zephyrus_clashroyale/releases/download/v1.0.0-rc.2/APK_AUDIT-arm64-v8a.json"
+    },
+    {
+      "file": "APK_AUDIT-x86_64.json",
+      "bytes": 2769,
+      "sha256": "083d6eb6748fd341caa303b2881c512fdcc89dc733af7cd321ff8ee40944e6a0",
+      "url": "https://github.com/nagasaipradhyumnapoola/zephyrus_clashroyale/releases/download/v1.0.0-rc.2/APK_AUDIT-x86_64.json"
+    },
+    {
+      "file": "APK_SIZE_REPORT.md",
+      "bytes": 8827,
+      "sha256": "dd95ae8956c83c150a485da861db43811ffa1f54083fa90865d48f2fa26e24c3",
+      "url": "https://github.com/nagasaipradhyumnapoola/zephyrus_clashroyale/releases/download/v1.0.0-rc.2/APK_SIZE_REPORT.md"
+    },
+    {
+      "file": "ATTRIBUTION.md",
+      "bytes": 2864,
+      "sha256": "061b41204cd8b24b5495568b711d4c36c20b54e259763dfc204b039895e252f2",
+      "url": "https://github.com/nagasaipradhyumnapoola/zephyrus_clashroyale/releases/download/v1.0.0-rc.2/ATTRIBUTION.md"
+    },
+    {
+      "file": "BENCHMARK_REPORT.md",
+      "bytes": 2401,
+      "sha256": "8e99d61ab166cf4e5718024fd9572b75a9ba07519334723cdc93aba60f5b827c",
+      "url": "https://github.com/nagasaipradhyumnapoola/zephyrus_clashroyale/releases/download/v1.0.0-rc.2/BENCHMARK_REPORT.md"
+    },
+    {
+      "file": "INSTALLED_APK_IDENTITY.json",
+      "bytes": 308,
+      "sha256": "c4704ef159cdfa03f892d37bcdbe4ecc06e0f5f27946e8dbe4f1d8091d8f1e1b",
+      "url": "https://github.com/nagasaipradhyumnapoola/zephyrus_clashroyale/releases/download/v1.0.0-rc.2/INSTALLED_APK_IDENTITY.json"
+    },
+    {
+      "file": "MODEL_LICENSES.md",
+      "bytes": 2398,
+      "sha256": "02c21f7b6181a7eaeeb66c02e260352aff52364e956db44f97a7d048425afd15",
+      "url": "https://github.com/nagasaipradhyumnapoola/zephyrus_clashroyale/releases/download/v1.0.0-rc.2/MODEL_LICENSES.md"
+    },
+    {
+      "file": "RELEASE_MANIFEST.json",
+      "bytes": 1028,
+      "sha256": "68cad38de82e232e432ef842467444a42faaf365a409edaefe3176e00d64a3ac",
+      "url": "https://github.com/nagasaipradhyumnapoola/zephyrus_clashroyale/releases/download/v1.0.0-rc.2/RELEASE_MANIFEST.json"
+    },
+    {
+      "file": "SCREENSHOTS.png",
+      "bytes": 692858,
+      "sha256": "62cddfe8b34e7fe60c01d5b588aa8c7d7a3f9560cebf585392eb56b7664c6ca3",
+      "url": "https://github.com/nagasaipradhyumnapoola/zephyrus_clashroyale/releases/download/v1.0.0-rc.2/SCREENSHOTS.png"
+    },
+    {
+      "file": "SHA256SUMS.txt",
+      "bytes": 1713,
+      "sha256": "758b9bf1d1c35aa638c34217f67920d0eff108360c468e12c277745c3258923b",
+      "url": "https://github.com/nagasaipradhyumnapoola/zephyrus_clashroyale/releases/download/v1.0.0-rc.2/SHA256SUMS.txt"
+    },
+    {
+      "file": "SIGNATURE-arm64-v8a.txt",
+      "bytes": 1000,
+      "sha256": "10995e8c8283d2ce0186ebde571994d51e8f7ff5cf070e51b4aa267cb3dd52b7",
+      "url": "https://github.com/nagasaipradhyumnapoola/zephyrus_clashroyale/releases/download/v1.0.0-rc.2/SIGNATURE-arm64-v8a.txt"
+    },
+    {
+      "file": "SIGNATURE-x86_64.txt",
+      "bytes": 1000,
+      "sha256": "10995e8c8283d2ce0186ebde571994d51e8f7ff5cf070e51b4aa267cb3dd52b7",
+      "url": "https://github.com/nagasaipradhyumnapoola/zephyrus_clashroyale/releases/download/v1.0.0-rc.2/SIGNATURE-x86_64.txt"
+    },
+    {
+      "file": "SOURCE_INVENTORY.json",
+      "bytes": 93005,
+      "sha256": "9a2f8415283dbef416864bb2a7e0233b17629ee714cb210d407bf3ce303af73f",
+      "url": "https://github.com/nagasaipradhyumnapoola/zephyrus_clashroyale/releases/download/v1.0.0-rc.2/SOURCE_INVENTORY.json"
+    },
+    {
+      "file": "STABILITY_PSS.png",
+      "bytes": 62400,
+      "sha256": "80c68484d3b30855a55f5846341342d246957f1aadf219c44b0539da618c91b7",
+      "url": "https://github.com/nagasaipradhyumnapoola/zephyrus_clashroyale/releases/download/v1.0.0-rc.2/STABILITY_PSS.png"
+    },
+    {
+      "file": "TEST_REPORT.md",
+      "bytes": 4881,
+      "sha256": "d1083f098115266bd5fed20224f02bcceb05b3a7a29e4797abf110cecee2fe35",
+      "url": "https://github.com/nagasaipradhyumnapoola/zephyrus_clashroyale/releases/download/v1.0.0-rc.2/TEST_REPORT.md"
+    },
+    {
+      "file": "VALIDATION.json",
+      "bytes": 1978,
+      "sha256": "027896e56b46dda665b458d55fb3183874c2395008385cbe2b724f3b68425960",
+      "url": "https://github.com/nagasaipradhyumnapoola/zephyrus_clashroyale/releases/download/v1.0.0-rc.2/VALIDATION.json"
+    },
+    {
+      "file": "ZEPHYRUS-RC2-QA-evidence.zip",
+      "bytes": 1406589,
+      "sha256": "9f2879e146412697ac5fcb3d8f315b8a154b113beba51dd863673ad6529168dd",
+      "url": "https://github.com/nagasaipradhyumnapoola/zephyrus_clashroyale/releases/download/v1.0.0-rc.2/ZEPHYRUS-RC2-QA-evidence.zip"
+    },
+    {
+      "file": "ZEPHYRUS-source-and-offline-assets-rc2.zip",
+      "bytes": 83076913,
+      "sha256": "5ecbe371463beb67c66d8a6c7cabd8531bee6212c9c124f1e42abc03260d29e7",
+      "url": "https://github.com/nagasaipradhyumnapoola/zephyrus_clashroyale/releases/download/v1.0.0-rc.2/ZEPHYRUS-source-and-offline-assets-rc2.zip"
+    },
+    {
+      "file": "ZEPHYRUS-v1.0.0-rc.2-arm64-v8a.apk",
+      "bytes": 75826973,
+      "sha256": "7ecef44957a537ba0c255cf79b33fbbeb4c2e40bbacaca07d7b397acfbfb6325",
+      "url": "https://github.com/nagasaipradhyumnapoola/zephyrus_clashroyale/releases/download/v1.0.0-rc.2/ZEPHYRUS-v1.0.0-rc.2-arm64-v8a.apk"
+    },
+    {
+      "file": "ZEPHYRUS-v1.0.0-rc.2-x86_64.apk",
+      "bytes": 76674342,
+      "sha256": "2476cdb20375e17fadd577dedcc2e6d0f0b23964f9fe2cbc4976135212edfaa9",
+      "url": "https://github.com/nagasaipradhyumnapoola/zephyrus_clashroyale/releases/download/v1.0.0-rc.2/ZEPHYRUS-v1.0.0-rc.2-x86_64.apk"
+    }
+  ]
+}

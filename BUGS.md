@@ -16,6 +16,8 @@
 
 ## Open acceptance / limitations
 
+- After explicit Practice Resume, the previous `Session suspended` caption can remain until the next command. Native state and Run are active; the manual Accessibility/Gboard command check verified execution. This is a display issue in the released binary.
+
 - No publisher-authorized real-game action adapter; no complete Clash Royale match test.
 - Physical ARM64, human/accent/noisy-speech/echo, live card/elixir accuracy and real latency targets remain unmeasured.
 - Quiet prefixes beyond the finite VAD pre-roll need acoustic safety testing.

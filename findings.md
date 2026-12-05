@@ -1,5 +1,10 @@
 # Findings & Research Notes
 
+## RC2 publication and manual typed check (2026-12-05)
+- Published https://github.com/nagasaipradhyumnapoola/zephyrus_clashroyale/releases/tag/v1.0.0-rc.2; all 20 asset sizes and server SHA256 digests match the verified local files. Tagged source is 80bb0b0053a504a1eafe7debb2b34e4e6115aad6; private signing credentials remain excluded.
+- With Accessibility enabled through real Android settings, Home/reopen did not auto-resume the microphone. Explicit typed Practice remained active with Gboard visible; Run dismissed the keyboard and verified Knight at left_bridge.
+- Visual check found the previous suspension caption persisting after Resume until the next command; documented as a display issue, without changing the frozen tested APK. UI design documentation now matches the tested TextMuted #92929E token.
+
 ## Main-branch contributor history (2026-12-04)
 - Contributor APIs list only `nagasaipradhyumnapoola`; a subsequent fresh browser check reproduced the homepage's two-person widget. The earlier conclusion that the visible old entry had cleared was incorrect. Main's commits remain linked only to the user's account.
 - User explicitly requested their own account as the sole contributor shown for the default branch. The existing upstream commits explain the prior `youssofal` contributor listing; the repository is owned by `nagasaipradhyumnapoola` and is not marked as a fork.

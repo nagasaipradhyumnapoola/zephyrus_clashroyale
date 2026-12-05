@@ -6,7 +6,8 @@
 - Final code: Rust35/35 + clean Clippy, JVM10/10, Debug40/40 (135.676s), signed Release40/40 (81.720s), lint0 errors/30 warnings.
 - ARM64 75,826,973 bytes; x86_64 76,674,342 bytes. Signature/alignment/10 packaged asset digests pass. Real eight-screen/HUD screenshots inspected.
 - Standalone signed-APK idle voice observation passed for 1800.931 seconds (114 samples) with Accessibility enabled through real Settings/Allow; Home cleanup stopped capture. It is not human speech or gameplay evidence.
-- Source/checksum/evidence delivery and GitHub publication are being finalized. Physical/live-game/human acceptance remains open; no numeric evaluator score is claimed.
+- Published [RC2](https://github.com/nagasaipradhyumnapoola/zephyrus_clashroyale/releases/tag/v1.0.0-rc.2) with 20 assets. Every uploaded size and GitHub SHA256 digest matches the local file; full source/runtime archive contains 475 source/runtime files at the tagged snapshot. Physical/live-game/human acceptance remains open; no numeric evaluator score is claimed.
+- Manual post-soak check with real Accessibility enabled confirmed Home/reopen requires Resume, Gboard does not suspend typed Practice, and Run hides the keyboard and verifies Knight -> left_bridge. A stale suspension caption after Resume remains until the next command; recorded as a known display issue.
 
 ## Historical sessions
 

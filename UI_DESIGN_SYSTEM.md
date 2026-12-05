@@ -16,7 +16,7 @@
 | `BorderActive` | `#3F3F4C` | Focused / armed outline |
 | `TextPrimary` | `#F4F4F5` | Primary headings & readable body |
 | `TextSecondary` | `#A1A1AA` | Supporting descriptions |
-| `TextMuted` | `#71717A` | Labels & telemetry metadata |
+| `TextMuted` | `#92929E` | Labels & telemetry metadata |
 | `Accent` | `#38BDF8` | Active listening, live elixir telemetry & primary actions |
 | `StatusReady` | `#34D399` | Verified outcome & ready indicators |
 | `StatusWarning` | `#FBBF24` | Permission needed & caution indicators |

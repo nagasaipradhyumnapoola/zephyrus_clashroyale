@@ -4,10 +4,10 @@
 Resume the existing Antigravity project, independently verify fixes, repair reproduced defects, and publish signed local-Practice APKs plus complete source/evidence. User confirmed local APK/simulator first; a real-game match requires an approved adapter/environment and remains deferred. No reset or rebuild from scratch.
 
 ## Next Step
-Standalone observation passed. Publish final measured reports/checksums/source, verify GitHub CI, commit/push and publish v1.0.0-rc.2 as a prerelease. Do not claim physical or live-game acceptance.
+RC2 is published with signed APKs, complete source/runtime assets and measured evidence. Local Practice acceptance is recorded; physical/human/live-game acceptance remains open. Do not claim a complete game or a guaranteed evaluator score.
 
 ## Current Phase
-Phase 9 local regression / Phase 10 prerelease delivery.
+Local RC2 regression and prerelease delivery complete; remaining product acceptance is listed below.
 
 ### Phase 0: Audit
 - [x] Inspect local and remote state, Antigravity changes, skills and actual build/test evidence.
@@ -65,9 +65,9 @@ Phase 9 local regression / Phase 10 prerelease delivery.
 
 ### Phase 10: Prerelease delivery
 - [x] Build both signed RC2 APKs and prepare real evidence.
-- [ ] Final reports and complete source/model archive, SHA256, GitHub CI and local history backup.
-- [ ] Commit/push and publish downloadable APKs/evidence in GitHub Releases.
-- **Status:** in_progress
+- [x] Final reports and complete source/model archive, SHA256, GitHub CI and local history backup.
+- [x] Commit/push and publish downloadable APKs/evidence in GitHub Releases.
+- **Status:** complete
 
 ## Decisions
 - Preserve legal provenance and baseline. No secrets in Git or portable archives.

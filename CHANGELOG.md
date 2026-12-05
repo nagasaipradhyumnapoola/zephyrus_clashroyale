@@ -8,6 +8,7 @@
 - Fixed CI counting/canonical asset hashes, caption contrast and R8 test API retention; added real consent grant/deny/idle/stop checks.
 - Verified full Debug/Release suites, actual native models/JNI, ordered/cancel simulator stress and real screenshots. Added strict packaged-asset/ELF audit and reproducible idle voice observation tooling.
 - Preserved ZEPHYRUS brand, baseline/history, MIT/model attribution and private release signing key. Real-game actions remain disabled without authorization; measured boundaries are explicit.
+- Published RC2 signed ARM64/x86_64 APKs, a complete source/runtime ZIP and measured evidence; verified all 20 uploaded asset sizes/SHA256 digests. Subsequent documentation records the release and a known stale Practice status caption; APK code is unchanged.
 
 ## Historical entries
 
